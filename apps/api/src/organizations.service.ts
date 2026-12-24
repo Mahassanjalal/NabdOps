@@ -38,6 +38,8 @@ export class OrganizationsService {
   }
   async invite(actor: Actor,id: string,dto: InviteMemberDto) {
     await this.access(id,actor.id,['OWNER','ADMIN','MANAGER']);
+    const actorRole=await this.access(id,actor.id,['OWNER','ADMIN','MANAGER']);
+    if(actorRole.role==='MANAGER' && ['ADMIN','MANAGER'].includes(dto.role)) throw new ForbiddenException('Managers may invite only analysts and members');
     const email=dto.email.trim().toLowerCase();
     if(await this.db.membership.findFirst({where:{organizationId:id,user:{email}}})) throw new BadRequestException('This person is already a workspace member');
     const inv=await this.db.invitation.create({data:{organizationId:id,email,role:dto.role,token:randomBytes(32).toString('hex'),expiresAt:new Date(Date.now()+7*86400000),createdById:actor.id}});
@@ -49,7 +51,7 @@ export class OrganizationsService {
     const target=await this.db.membership.findFirst({where:{id:membershipId,organizationId:id}});
     if(!target) throw new NotFoundException('Member not found');
     if(target.role==='OWNER') throw new BadRequestException('The workspace owner cannot be changed');
-    if(actorRole.role==='ADMIN'&&target.role==='ADMIN') throw new ForbiddenException('Only the owner can change an administrator');
+    if(actorRole.role==='ADMIN'&&(target.role==='ADMIN'||dto.role==='ADMIN')) throw new ForbiddenException('Only the owner can manage administrator access');
     const result=await this.db.membership.update({where:{id:membershipId},data:{role:dto.role}});
     await this.audit(id,actor.id,'member.role_updated','membership',membershipId,{role:dto.role});
     return result;
