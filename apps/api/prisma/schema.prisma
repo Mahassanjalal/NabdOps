@@ -12,9 +12,9 @@ enum UserRole {
   ANALYST
   MEMBER
 }
-enum ProjectStatus { PLANNING ACTIVE AT_RISK BLOCKED COMPLETED ARCHIVED }
-enum ProjectPriority { LOW MEDIUM HIGH CRITICAL }
-enum MilestoneStatus { NOT_STARTED IN_PROGRESS COMPLETED BLOCKED }
+enum ProjectStatus {\n  PLANNING\n  ACTIVE\n  AT_RISK\n  BLOCKED\n  COMPLETED\n}
+enum ProjectPriority {\n  LOW\n  MEDIUM\n  HIGH\n  CRITICAL\n}
+enum MilestoneStatus {\n  NOT_STARTED\n  IN_PROGRESS\n  COMPLETED\n  BLOCKED\n}
 enum InviteStatus {
   PENDING
   ACCEPTED

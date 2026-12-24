@@ -6,6 +6,7 @@ import { LoginComponent } from './login.component';
 import { RegisterComponent } from './register.component';
 import { WorkspaceComponent } from './workspace.component';
 import { WorkspacePageComponent } from './workspace-page.component';
+import { ProjectsPageComponent } from './projects-page.component';
 import { authGuard } from './auth.guard';
 import { authInterceptor } from './auth.interceptor';
 bootstrapApplication(AppComponent,{providers:[
@@ -15,7 +16,7 @@ bootstrapApplication(AppComponent,{providers:[
     {path:'register',component:RegisterComponent},
     {path:'workspace',component:WorkspaceComponent,canActivate:[authGuard],children:[
       {path:'',component:WorkspacePageComponent,data:{page:'overview'}},
-      {path:'projects',component:WorkspacePageComponent,data:{page:'projects'}},
+      {path:'projects',component:ProjectsPageComponent},
       {path:'health',component:WorkspacePageComponent,data:{page:'health'}},
       {path:'capacity',component:WorkspacePageComponent,data:{page:'capacity'}},
       {path:'team',component:WorkspacePageComponent,data:{page:'team'}},
