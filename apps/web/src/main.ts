@@ -7,6 +7,7 @@ import { RegisterComponent } from './register.component';
 import { WorkspaceComponent } from './workspace.component';
 import { WorkspacePageComponent } from './workspace-page.component';
 import { ProjectsPageComponent } from './projects-page.component';
+import { IntegrationsPageComponent } from './integrations-page.component';
 import { authGuard } from './auth.guard';
 import { authInterceptor } from './auth.interceptor';
 bootstrapApplication(AppComponent,{providers:[
@@ -20,7 +21,7 @@ bootstrapApplication(AppComponent,{providers:[
       {path:'health',component:WorkspacePageComponent,data:{page:'health'}},
       {path:'capacity',component:WorkspacePageComponent,data:{page:'capacity'}},
       {path:'team',component:WorkspacePageComponent,data:{page:'team'}},
-      {path:'integrations',component:WorkspacePageComponent,data:{page:'integrations'}},
+      {path:'integrations',component:IntegrationsPageComponent},
       {path:'reports',component:WorkspacePageComponent,data:{page:'reports'}},
       {path:'organization',component:WorkspacePageComponent,data:{page:'organization'}}
     ]},
