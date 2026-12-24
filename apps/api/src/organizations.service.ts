@@ -1,6 +1,7 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { randomBytes } from 'crypto';
-import { Prisma, PrismaService } from './prisma.module';
+import { Prisma } from '@prisma/client';
+import { PrismaService } from './prisma.module';
 import { CreateOrganizationDto, InviteMemberDto, UpdateMemberDto } from './organizations.dto';
 type Actor = { id: string; email: string; displayName: string };
 @Injectable()
