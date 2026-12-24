@@ -3,6 +3,10 @@ import { ArrayMaxSize, IsArray, IsBoolean, IsEmail, IsIn, IsObject, IsOptional, 
 const REPORT_TYPES = ['PORTFOLIO', 'DELIVERY_HEALTH', 'TEAM_CAPACITY', 'RISKS'];
 const FREQUENCIES = ['DAILY', 'WEEKLY', 'MONTHLY'];
 
+export class CreateReportSnapshotDto {
+  @IsOptional() @IsIn(REPORT_TYPES) reportType?: string;
+}
+
 export class CreateReportViewDto {
   @IsString() @MinLength(2) @MaxLength(80) name!: string;
   @IsIn(REPORT_TYPES) reportType!: string;

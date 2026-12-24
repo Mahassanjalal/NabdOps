@@ -7,6 +7,9 @@ export class ReportsService {
   exportReport(orgId: string, type: string) {
     return this.http.get<{ filename: string; mimeType: string; content: string }>(`/api/organizations/${orgId}/reports/export`, { params: new HttpParams().set('type', type) });
   }
+  snapshots(orgId: string) { return this.http.get<any[]>(`/api/organizations/${orgId}/reports/snapshots`); }
+  createSnapshot(orgId: string, reportType: string) { return this.http.post<any>(`/api/organizations/${orgId}/reports/snapshots`, { reportType }); }
+  snapshotFile(orgId: string, id: string) { return this.http.get<{ filename: string; mimeType: string; content: string }>(`/api/organizations/${orgId}/reports/snapshots/${id}/file`); }
   views(orgId: string) { return this.http.get<any[]>(`/api/organizations/${orgId}/reports/views`); }
   createView(orgId: string, payload: any) { return this.http.post<any>(`/api/organizations/${orgId}/reports/views`, payload); }
   updateView(orgId: string, id: string, payload: any) { return this.http.patch<any>(`/api/organizations/${orgId}/reports/views/${id}`, payload); }
