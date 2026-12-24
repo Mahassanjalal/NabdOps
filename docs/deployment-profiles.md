@@ -45,7 +45,12 @@ NabdOps uses environment variables for deployment configuration. Pick one profil
 | `AI_API_KEY` | No | OpenAI-compatible provider key |
 | `AI_BASE_URL` | No | Provider base URL |
 | `AI_MODEL` | No | Model name |
+| `EMAIL_API_KEY` | No | Resend-style email provider key |
+| `EMAIL_API_BASE_URL` | No | Email provider base URL (default `https://api.resend.com`) |
+| `EMAIL_FROM` | No | Sender address for invitations and reports |
+| `DISABLE_SCHEDULER` | No | Set `true` to disable the in-process schedule runner |
 
 ## Database migrations
 - `apps/api/prisma/migrations/20261224180000_ai_assistant` adds `AssistantAction`.
 - `apps/api/prisma/migrations/20261224190000_enterprise_readiness` adds tenant domain and SSO fields to `Organization`.
+- `apps/api/prisma/migrations/20261224200000_report_schedule_runs` adds scheduled report run history.
