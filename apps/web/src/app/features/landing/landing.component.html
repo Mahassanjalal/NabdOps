@@ -1,0 +1,149 @@
+<div class="min-h-screen hero-bg overflow-hidden">
+  <!-- Nav -->
+  <header class="sticky top-0 z-30 border-b border-[color:var(--color-border)]/60 bg-[color:var(--color-background)]/70 backdrop-blur-xl">
+    <div class="mx-auto flex max-w-7xl items-center justify-between px-6 py-4">
+      <div class="flex items-center gap-3">
+        <div class="grid h-9 w-9 place-items-center rounded-xl bg-[color:var(--color-primary)] text-lg font-black text-white shadow-lg">N</div>
+        <div class="text-lg font-bold tracking-tight">NabdOps</div>
+      </div>
+      <nav class="hidden items-center gap-7 text-sm font-medium text-[color:var(--color-muted-foreground)] md:flex">
+        <a href="#features" class="hover:text-[color:var(--color-foreground)]">Features</a>
+        <a href="#how" class="hover:text-[color:var(--color-foreground)]">How it works</a>
+        <a href="#stats" class="hover:text-[color:var(--color-foreground)]">Why NabdOps</a>
+      </nav>
+      <div class="flex items-center gap-2">
+        <button (click)="i18n.toggle()" class="rounded-lg border border-[color:var(--color-border)] px-3 py-1.5 text-xs font-semibold hover:bg-[color:var(--color-muted)]">{{ i18n.t('lang.switch') }}</button>
+        <a routerLink="/login" class="hidden rounded-lg px-3 py-2 text-sm font-semibold text-[color:var(--color-muted-foreground)] hover:text-[color:var(--color-foreground)] sm:inline-block">Sign in</a>
+        <button (click)="goWorkspace()" class="rounded-xl bg-[color:var(--color-primary)] px-4 py-2 text-sm font-semibold text-white shadow-md transition hover:brightness-110">Get started</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Hero -->
+  <section class="relative mx-auto max-w-7xl px-6 pt-20 pb-24 md:pt-28">
+    <div class="orb -left-20 top-10 h-72 w-72 bg-[color:var(--color-primary)]"></div>
+    <div class="orb right-0 top-40 h-64 w-64 bg-cyan-400" style="animation-delay:-2s"></div>
+    <div class="orb bottom-0 left-1/3 h-56 w-56 bg-fuchsia-400" style="animation-delay:-4s"></div>
+
+    <div class="relative grid items-center gap-12 lg:grid-cols-2">
+      <div class="page-enter">
+        <div class="inline-flex items-center gap-2 rounded-full border border-[color:var(--color-border)] bg-[color:var(--color-card)] px-3 py-1 text-xs font-semibold text-[color:var(--color-primary)] shadow-sm">
+          <span class="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
+          Delivery intelligence for modern teams
+        </div>
+        <h1 class="mt-6 text-5xl font-bold leading-[1.05] tracking-tight md:text-6xl">
+          See delivery clearly.
+          <span class="gradient-text">Act before risks grow.</span>
+        </h1>
+        <p class="mt-6 max-w-xl text-lg text-[color:var(--color-muted-foreground)]">
+          NabdOps connects project health, blockers, dependencies and team capacity into one live picture — so you ship with confidence, not surprises.
+        </p>
+        <div class="mt-8 flex flex-wrap items-center gap-3">
+          <button (click)="goWorkspace()" class="rounded-xl bg-[color:var(--color-primary)] px-6 py-3 text-sm font-semibold text-white shadow-lg transition hover:brightness-110 hover:shadow-xl">
+            Start free workspace →
+          </button>
+          <a routerLink="/login" class="rounded-xl border border-[color:var(--color-border)] bg-[color:var(--color-card)] px-6 py-3 text-sm font-semibold transition hover:bg-[color:var(--color-muted)]">
+            Sign in
+          </a>
+        </div>
+        <div class="mt-8 flex items-center gap-6 text-xs text-[color:var(--color-muted-foreground)]">
+          <div class="flex -space-x-2">
+            <div class="grid h-8 w-8 place-items-center rounded-full bg-[color:var(--color-primary)] text-[10px] font-bold text-white ring-2 ring-[color:var(--color-background)]">A</div>
+            <div class="grid h-8 w-8 place-items-center rounded-full bg-emerald-500 text-[10px] font-bold text-white ring-2 ring-[color:var(--color-background)]">M</div>
+            <div class="grid h-8 w-8 place-items-center rounded-full bg-amber-500 text-[10px] font-bold text-white ring-2 ring-[color:var(--color-background)]">D</div>
+          </div>
+          <span>Trusted by delivery teams shipping on time.</span>
+        </div>
+      </div>
+
+      <!-- Mock dashboard card -->
+      <div class="relative page-enter" style="animation-delay:.15s">
+        <div class="surface relative overflow-hidden p-6 shadow-2xl">
+          <div class="flex items-center justify-between">
+            <div class="text-sm font-semibold">Portfolio delivery health</div>
+            <span class="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">Live</span>
+          </div>
+          <div class="mt-5 grid grid-cols-3 gap-3 text-center">
+            <div class="rounded-xl bg-emerald-50 p-3"><div class="text-2xl font-bold text-emerald-700">12</div><div class="text-[10px] text-emerald-700">On track</div></div>
+            <div class="rounded-xl bg-amber-50 p-3"><div class="text-2xl font-bold text-amber-700">4</div><div class="text-[10px] text-amber-700">At risk</div></div>
+            <div class="rounded-xl bg-rose-50 p-3"><div class="text-2xl font-bold text-rose-700">1</div><div class="text-[10px] text-rose-700">Off track</div></div>
+          </div>
+          <div class="mt-5 space-y-3">
+            <div *ngFor="let p of [88,64,42,91]" class="flex items-center gap-3">
+              <div class="h-2 flex-1 overflow-hidden rounded-full bg-[color:var(--color-muted)]">
+                <div class="h-full rounded-full bg-[color:var(--color-primary)]" [style.width.%]="p"></div>
+              </div>
+              <span class="w-8 text-right text-xs font-semibold text-[color:var(--color-muted-foreground)]">{{p}}%</span>
+            </div>
+          </div>
+          <div class="mt-5 flex items-center gap-2 rounded-xl border border-[color:var(--color-border)] bg-[color:var(--color-muted)]/40 p-3">
+            <span class="grid h-7 w-7 place-items-center rounded-lg bg-rose-100 text-rose-700">⚑</span>
+            <div class="text-xs"><div class="font-semibold">2 ageing blockers</div><div class="text-[color:var(--color-muted-foreground)]">Need attention this week</div></div>
+          </div>
+        </div>
+        <div class="absolute -right-4 -top-4 h-20 w-20 rounded-2xl bg-[color:var(--color-primary)]/20 blur-2xl"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Stats -->
+  <section id="stats" class="border-y border-[color:var(--color-border)] bg-[color:var(--color-card)]/60">
+    <div class="mx-auto grid max-w-7xl grid-cols-2 gap-6 px-6 py-12 md:grid-cols-4">
+      <div *ngFor="let s of stats" class="text-center">
+        <div class="text-4xl font-bold tracking-tight gradient-text">{{s.value}}</div>
+        <div class="mt-1 text-sm text-[color:var(--color-muted-foreground)]">{{s.label}}</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Features -->
+  <section id="features" class="mx-auto max-w-7xl px-6 py-20">
+    <div class="mx-auto max-w-2xl text-center">
+      <div class="text-xs font-semibold uppercase tracking-widest text-[color:var(--color-primary)]">Features</div>
+      <h2 class="mt-2 text-3xl font-bold md:text-4xl">Everything delivery teams need, in one place</h2>
+      <p class="mt-3 text-[color:var(--color-muted-foreground)]">From portfolio tracking to AI assistance — built for teams who ship.</p>
+    </div>
+    <div class="mt-12 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+      <div *ngFor="let f of features" class="surface surface-hover p-6">
+        <div class="grid h-11 w-11 place-items-center rounded-xl bg-[color:var(--color-accent)] text-xl text-[color:var(--color-accent-foreground)]">{{f.icon}}</div>
+        <h3 class="mt-4 text-lg font-semibold">{{f.title}}</h3>
+        <p class="mt-1.5 text-sm text-[color:var(--color-muted-foreground)]">{{f.desc}}</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- How it works -->
+  <section id="how" class="border-t border-[color:var(--color-border)] bg-[color:var(--color-muted)]/40">
+    <div class="mx-auto max-w-7xl px-6 py-20">
+      <div class="mx-auto max-w-2xl text-center">
+        <div class="text-xs font-semibold uppercase tracking-widest text-[color:var(--color-primary)]">How it works</div>
+        <h2 class="mt-2 text-3xl font-bold md:text-4xl">From connection to clarity in minutes</h2>
+      </div>
+      <div class="mt-12 grid gap-6 md:grid-cols-3">
+        <div *ngFor="let step of [{n:'1',t:'Connect',d:'Link Jira or Azure DevOps. Your data stays yours.'},{n:'2',t:'Import',d:'Work items sync automatically into projects and health signals.'},{n:'3',t:'Act',d:'Spot risks, balance capacity, and ship with confidence.'}]" class="surface p-6">
+          <div class="text-3xl font-bold gradient-text">{{step.n}}</div>
+          <h3 class="mt-3 text-lg font-semibold">{{step.t}}</h3>
+          <p class="mt-1.5 text-sm text-[color:var(--color-muted-foreground)]">{{step.d}}</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- CTA -->
+  <section class="mx-auto max-w-7xl px-6 py-20">
+    <div class="surface relative overflow-hidden p-10 text-center md:p-16">
+      <div class="orb -right-10 -top-10 h-40 w-40 bg-[color:var(--color-primary)]"></div>
+      <h2 class="relative text-3xl font-bold md:text-4xl">Ready to see your delivery clearly?</h2>
+      <p class="relative mt-3 text-[color:var(--color-muted-foreground)]">Create your workspace in under a minute. No credit card required.</p>
+      <div class="relative mt-7 flex flex-wrap justify-center gap-3">
+        <button (click)="goWorkspace()" class="rounded-xl bg-[color:var(--color-primary)] px-6 py-3 text-sm font-semibold text-white shadow-lg transition hover:brightness-110">Create workspace</button>
+        <a routerLink="/login" class="rounded-xl border border-[color:var(--color-border)] px-6 py-3 text-sm font-semibold transition hover:bg-[color:var(--color-muted)]">Sign in</a>
+      </div>
+    </div>
+  </section>
+
+  <!-- Footer -->
+  <footer class="border-t border-[color:var(--color-border)] py-8 text-center text-xs text-[color:var(--color-muted-foreground)]">
+    © 2026 NabdOps. Delivery intelligence for modern teams.
+  </footer>
+</div>

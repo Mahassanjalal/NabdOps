@@ -1,1 +1,88 @@
-<main class="min-h-screen grid lg:grid-cols-2 bg-slate-50"><section class="hidden lg:flex flex-col justify-center bg-slate-950 p-12 text-white"><h1 class="text-5xl font-bold">NabdOps</h1><p class="mt-5 text-xl text-cyan-200">{{ i18n.t('auth.tagline') }}</p><p class="mt-3 text-slate-300">{{ i18n.t('auth.taglineSub') }}</p></section><section class="flex items-center justify-center p-8"><div class="w-full max-w-md"><div class="mb-4 text-end"><button type="button" (click)="i18n.toggle()" class="rounded-lg border bg-white px-3 py-1.5 text-xs font-semibold">{{ i18n.t('lang.switch') }}</button></div><h2 class="text-3xl font-semibold">{{ i18n.t('auth.signIn') }}</h2><form class="mt-8 space-y-4" [formGroup]="form" (ngSubmit)="submit()"><label class="block">{{ i18n.t('auth.email') }}<input class="mt-2 w-full rounded-xl border p-3" formControlName="email" type="email" placeholder="you@company.com"></label><label class="block">{{ i18n.t('auth.password') }}<input class="mt-2 w-full rounded-xl border p-3" formControlName="password" type="password"></label><p class="text-rose-600" *ngIf="error()">{{error()}}</p><button class="w-full rounded-xl bg-slate-950 p-3 text-white" [disabled]="form.invalid || loading()">{{loading()? i18n.t('auth.signingIn') : i18n.t('auth.signInBtn')}}</button></form><div class="my-6 flex items-center gap-3 text-xs text-slate-400"><span class="h-px flex-1 bg-slate-200"></span>{{ i18n.t('auth.ssoTitle') }}<span class="h-px flex-1 bg-slate-200"></span></div><form class="space-y-3" (ngSubmit)="ssoLogin()"><label class="block text-sm">{{ i18n.t('auth.slug') }}<input [(ngModel)]="ssoSlug" name="ssoSlug" class="mt-2 w-full rounded-xl border p-3" placeholder="acme"></label><button type="submit" [disabled]="ssoLoading() || !ssoSlug.trim()" class="w-full rounded-xl border border-slate-300 bg-white p-3 font-semibold disabled:opacity-50">{{ ssoLoading() ? i18n.t('auth.signingIn') : i18n.t('auth.continueSso') }}</button><p class="text-xs text-slate-400">{{ i18n.t('auth.ssoHint') }}</p></form><p class="mt-6 text-center text-sm text-slate-500">{{ i18n.t('auth.newTo') }} <a class="font-semibold text-indigo-600" href="/register">{{ i18n.t('auth.createWorkspace') }}</a></p></div></section></main>
+<main class="relative min-h-screen overflow-hidden bg-[color:var(--color-background)]">
+  <div class="absolute inset-0 -z-10">
+    <div class="orb -left-24 -top-24 h-96 w-96 bg-[color:var(--color-primary)]"></div>
+    <div class="orb right-0 top-1/3 h-80 w-80 bg-cyan-400" style="animation-delay:-3s"></div>
+    <div class="orb bottom-0 left-1/2 h-72 w-72 bg-fuchsia-400" style="animation-delay:-5s"></div>
+  </div>
+  <div class="grid min-h-screen lg:grid-cols-2">
+    <!-- Left brand panel -->
+    <section class="hidden flex-col justify-between p-12 lg:flex">
+      <div class="flex items-center gap-3">
+        <div class="grid h-10 w-10 place-items-center rounded-xl bg-[color:var(--color-primary)] text-lg font-black text-white shadow-lg">N</div>
+        <div class="text-xl font-bold tracking-tight">NabdOps</div>
+      </div>
+      <div class="max-w-lg">
+        <h1 class="text-5xl font-bold leading-tight tracking-tight">
+          See delivery clearly.
+          <span class="gradient-text">Act before risks grow.</span>
+        </h1>
+        <p class="mt-5 text-lg text-[color:var(--color-muted-foreground)]">{{ i18n.t('auth.taglineSub') }}</p>
+        <div class="mt-8 flex items-center gap-4 text-sm text-[color:var(--color-muted-foreground)]">
+          <div class="flex -space-x-2">
+            <div class="grid h-9 w-9 place-items-center rounded-full bg-[color:var(--color-primary)] text-xs font-bold text-white ring-2 ring-[color:var(--color-background)]">A</div>
+            <div class="grid h-9 w-9 place-items-center rounded-full bg-emerald-500 text-xs font-bold text-white ring-2 ring-[color:var(--color-background)]">M</div>
+            <div class="grid h-9 w-9 place-items-center rounded-full bg-amber-500 text-xs font-bold text-white ring-2 ring-[color:var(--color-background)]">D</div>
+          </div>
+          <span>Connected health, blockers and capacity.</span>
+        </div>
+      </div>
+      <div class="text-xs text-[color:var(--color-muted-foreground)]">© 2026 NabdOps</div>
+    </section>
+
+    <!-- Right form -->
+    <section class="flex items-center justify-center p-6 md:p-10">
+      <div class="w-full max-w-md page-enter">
+        <div class="mb-6 flex items-center justify-between">
+          <div class="flex items-center gap-2 lg:hidden">
+            <div class="grid h-9 w-9 place-items-center rounded-xl bg-[color:var(--color-primary)] text-lg font-black text-white">N</div>
+            <div class="text-lg font-bold">NabdOps</div>
+          </div>
+          <button type="button" (click)="i18n.toggle()" class="ms-auto rounded-lg border border-[color:var(--color-border)] bg-[color:var(--color-card)] px-3 py-1.5 text-xs font-semibold hover:bg-[color:var(--color-muted)]">{{ i18n.t('lang.switch') }}</button>
+        </div>
+
+        <div class="surface p-7 shadow-xl">
+          <h2 class="text-2xl font-bold tracking-tight">{{ i18n.t('auth.signIn') }}</h2>
+          <p class="mt-1 text-sm text-[color:var(--color-muted-foreground)]">Welcome back. Sign in to continue.</p>
+
+          <form class="mt-6 space-y-4" [formGroup]="form" (ngSubmit)="submit()">
+            <div>
+              <label class="text-xs font-semibold uppercase tracking-wider text-[color:var(--color-muted-foreground)]">{{ i18n.t('auth.email') }}</label>
+              <input class="input mt-2" formControlName="email" type="email" placeholder="you@company.com" autocomplete="email">
+            </div>
+            <div>
+              <label class="text-xs font-semibold uppercase tracking-wider text-[color:var(--color-muted-foreground)]">{{ i18n.t('auth.password') }}</label>
+              <input class="input mt-2" formControlName="password" type="password" placeholder="••••••••••" autocomplete="current-password">
+            </div>
+            <p *ngIf="error()" class="rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700 dark:bg-rose-950/40 dark:text-rose-300">{{error()}}</p>
+            <button type="submit" class="btn btn-primary w-full justify-center rounded-xl py-3 text-sm" [disabled]="form.invalid || loading()">
+              <span *ngIf="loading()" class="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent"></span>
+              {{loading()? i18n.t('auth.signingIn') : i18n.t('auth.signInBtn')}}
+            </button>
+          </form>
+
+          <div class="my-6 flex items-center gap-3 text-xs text-[color:var(--color-muted-foreground)]">
+            <span class="h-px flex-1 bg-[color:var(--color-border)]"></span>
+            {{ i18n.t('auth.ssoTitle') }}
+            <span class="h-px flex-1 bg-[color:var(--color-border)]"></span>
+          </div>
+
+          <form class="space-y-3" (ngSubmit)="ssoLogin()">
+            <div>
+              <label class="text-xs font-semibold uppercase tracking-wider text-[color:var(--color-muted-foreground)]">{{ i18n.t('auth.slug') }}</label>
+              <input [(ngModel)]="ssoSlug" name="ssoSlug" class="input mt-2" placeholder="acme">
+            </div>
+            <button type="submit" [disabled]="ssoLoading() || !ssoSlug.trim()" class="btn btn-secondary w-full justify-center rounded-xl py-3 text-sm disabled:opacity-50">
+              {{ ssoLoading() ? i18n.t('auth.signingIn') : i18n.t('auth.continueSso') }}
+            </button>
+            <p class="text-xs text-[color:var(--color-muted-foreground)]">{{ i18n.t('auth.ssoHint') }}</p>
+          </form>
+
+          <p class="mt-6 text-center text-sm text-[color:var(--color-muted-foreground)]">
+            {{ i18n.t('auth.newTo') }}
+            <a class="font-semibold text-[color:var(--color-primary)] hover:underline" href="/register">{{ i18n.t('auth.createWorkspace') }}</a>
+          </p>
+        </div>
+      </div>
+    </section>
+  </div>
+</main>
