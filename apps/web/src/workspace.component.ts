@@ -1,11 +1,12 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { Router, RouterLink, RouterOutlet, RouterLinkActive } from '@angular/router';
+import { HttpClient } from '@angular/common/http';
 import { OrganizationsService } from './organizations.service';
 import { I18nService } from './i18n.service';
 @Component({selector:'nabops-workspace',standalone:true,imports:[CommonModule,RouterLink,RouterOutlet,RouterLinkActive],templateUrl:'./workspace.component.html'})
 export class WorkspaceComponent implements OnInit {
-  orgs=inject(OrganizationsService); router=inject(Router); i18n=inject(I18nService); switcher=signal(false);
+  orgs=inject(OrganizationsService); router=inject(Router); i18n=inject(I18nService); http=inject(HttpClient); switcher=signal(false);
   primary=[{key:'overview',path:'/workspace',icon:'◫'},{key:'projects',path:'/workspace/projects',icon:'▦'},{key:'health',path:'/workspace/health',icon:'◉'},{key:'capacity',path:'/workspace/capacity',icon:'♧'},{key:'assistant',path:'/workspace/assistant',icon:'✦'}];
   manage=[{key:'team',path:'/workspace/team',icon:'♙'},{key:'integrations',path:'/workspace/integrations',icon:'⌘'},{key:'reports',path:'/workspace/reports',icon:'▤'},{key:'organization',path:'/workspace/organization',icon:'⚙'}];
   displayName=sessionStorage.getItem('nabops.displayName')||'Workspace admin';email=sessionStorage.getItem('nabops.email')||'';initials=this.displayName.split(' ').map(x=>x[0]).slice(0,2).join('').toUpperCase();
@@ -13,5 +14,6 @@ export class WorkspaceComponent implements OnInit {
   ngOnInit(){this.orgs.load();}
   selectOrg(org:any){this.orgs.active.set(org);this.switcher.set(false);}
   createWorkspace(){const name=prompt('Workspace name');if(!name)return;this.orgs.create({name}).subscribe(org=>{this.orgs.load();this.orgs.active.set(org);this.switcher.set(false);});}
-  logout(){sessionStorage.clear();this.router.navigate(['/login']);}
+  logout(){this.http.post('/api/auth/logout',{}).subscribe({next:()=>this.finishLogout(),error:()=>this.finishLogout()});}
+  private finishLogout(){sessionStorage.clear();this.router.navigate(['/login']);}
 }

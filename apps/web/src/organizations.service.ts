@@ -4,8 +4,12 @@ export interface Workspace {id:string;name:string;slug:string;role:string;timezo
 @Injectable({providedIn:'root'})
 export class OrganizationsService {
   private http=inject(HttpClient); workspaces=signal<Workspace[]>([]); active=signal<Workspace|null>(null);
-  load(){this.http.get<Workspace[]>('/api/organizations').subscribe(rows=>{this.workspaces.set(rows);if(!this.active()&&rows.length)this.active.set(rows[0]);});}
+  load(){this.refresh();}
+  refresh(activeId?:string){this.http.get<Workspace[]>('/api/organizations').subscribe(rows=>{this.workspaces.set(rows);if(activeId){const found=rows.find(r=>r.id===activeId);if(found)this.active.set(found);}else if((!this.active()||!rows.some(r=>r.id===this.active()?.id))&&rows.length)this.active.set(rows[0]);});}
   members(id:string){return this.http.get<any[]>(`/api/organizations/${id}/members`);}
+  invitations(id:string){return this.http.get<any[]>(`/api/organizations/${id}/invitations`);}
+  revokeInvitation(id:string,invitationId:string){return this.http.delete<any>(`/api/organizations/${id}/invitations/${invitationId}`);}
+  acceptInvite(token:string){return this.http.post<any>(`/api/organizations/invitations/${encodeURIComponent(token)}/accept`,{});}
   create(payload:any){return this.http.post<Workspace>('/api/organizations',payload);}
   invite(id:string,payload:any){return this.http.post<any>(`/api/organizations/${id}/invitations`,payload);}
   update(id:string,payload:any){return this.http.patch<Workspace>(`/api/organizations/${id}`,payload);}
