@@ -1,0 +1,24 @@
+import { Body, Controller, Delete, Get, Param, Patch, Post, Query, Req, UseGuards } from '@nestjs/common';
+import { AuthGuard } from '@nestjs/passport';
+import { TeamCapacityService } from './team-capacity.service';
+import { CreateCapacityAllocationDto, UpdateCapacityAllocationDto, UpsertCapacityProfileDto } from './team-capacity.dto';
+@Controller('organizations/:orgId/capacity')
+@UseGuards(AuthGuard('jwt'))
+export class TeamCapacityController {
+  constructor(private readonly service: TeamCapacityService) {}
+  @Get() overview(@Param('orgId') orgId: string, @Req() req: any, @Query('from') from?: string, @Query('weeks') weeks?: string) {
+    return this.service.overview(orgId, req.user, from, weeks);
+  }
+  @Post('members/:membershipId/profile') upsertProfile(@Param('orgId') orgId: string, @Param('membershipId') membershipId: string, @Req() req: any, @Body() body: UpsertCapacityProfileDto) {
+    return this.service.upsertProfile(orgId, req.user, membershipId, body);
+  }
+  @Post('allocations') createAllocation(@Param('orgId') orgId: string, @Req() req: any, @Body() body: CreateCapacityAllocationDto) {
+    return this.service.createAllocation(orgId, req.user, body);
+  }
+  @Patch('allocations/:id') updateAllocation(@Param('orgId') orgId: string, @Param('id') id: string, @Req() req: any, @Body() body: UpdateCapacityAllocationDto) {
+    return this.service.updateAllocation(orgId, req.user, id, body);
+  }
+  @Delete('allocations/:id') removeAllocation(@Param('orgId') orgId: string, @Param('id') id: string, @Req() req: any) {
+    return this.service.removeAllocation(orgId, req.user, id);
+  }
+}

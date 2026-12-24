@@ -8,7 +8,7 @@ NabdOps is an intelligence layer over existing delivery systems, not a replaceme
 3. Projects and delivery baseline — implemented: organization-scoped project portfolio, ownership, priorities, dates, status, milestone management, and milestone-derived progress. Follow-on: richer project plans and baselines.
 4. Integration hub — implemented: Jira Cloud and Azure DevOps credential connections, encrypted secret storage, connection verification, manual sync, normalized work-item ingestion, sync history, and connection management UI. Follow-on: scheduled/incremental sync, webhooks, OAuth, and field mapping.
 5. Delivery health and blocker intelligence — implemented: live portfolio rollups, transparent project confidence heuristic, blocker ageing, overdue work queues, project dependencies, escalation workflow and audit events.
-6. Team capacity and workload — next: team roster, availability, allocations, sprint capacity, over-allocation signals.
+6. Team capacity and workload — implemented: member capacity profiles, skills/title metadata, date-bounded project allocations, weekly forecast, utilisation and over-allocation signals. Follow-on: PTO/holiday calendars, sprint-specific commitments, workload balancing suggestions and allocation approvals.
 7. Executive dashboard and reports — live portfolio rollups, saved views, scheduled reports, export.
 8. Evidence-backed, permission-aware AI assistant — grounded answers with source citations and action approval.
 9. Arabic/English and enterprise readiness — RTL, SSO, tenant controls, audit export, deployment profiles.

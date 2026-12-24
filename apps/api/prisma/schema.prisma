@@ -70,6 +70,8 @@ model Organization {
   auditEvents AuditEvent[]
   projects Project[]
   integrations IntegrationConnection[]
+  capacityProfiles TeamCapacityProfile[]
+  capacityAllocations CapacityAllocation[]
 }
 model Membership {
   id String @id @default(cuid())
@@ -78,6 +80,8 @@ model Membership {
   role UserRole @default(MEMBER)
   title String?
   joinedAt DateTime @default(now())
+  capacityProfile TeamCapacityProfile?
+  capacityAllocations CapacityAllocation[]
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
   @@unique([organizationId, userId])
@@ -128,6 +132,7 @@ model Project {
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   owner User @relation(fields: [ownerId], references: [id], onDelete: Restrict)
   milestones Milestone[]
+  capacityAllocations CapacityAllocation[]
   @@unique([organizationId, key])
   @@index([organizationId, status])
   @@index([ownerId])
@@ -247,4 +252,38 @@ model ProjectDependency {
   createdAt DateTime @default(now())
   @@unique([organizationId, predecessorProjectId, successorProjectId])
   @@index([organizationId])
+}
+
+model TeamCapacityProfile {
+  id String @id @default(cuid())
+  organizationId String
+  membershipId String @unique
+  weeklyCapacityHours Float @default(40)
+  title String?
+  skills String[] @default([])
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  membership Membership @relation(fields: [membershipId], references: [id], onDelete: Cascade)
+  @@index([organizationId])
+}
+
+model CapacityAllocation {
+  id String @id @default(cuid())
+  organizationId String
+  membershipId String
+  projectId String
+  weeklyHours Float
+  startDate DateTime
+  endDate DateTime
+  notes String?
+  createdById String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  membership Membership @relation(fields: [membershipId], references: [id], onDelete: Cascade)
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  @@index([organizationId, startDate, endDate])
+  @@index([membershipId, startDate, endDate])
+  @@index([projectId])
 }

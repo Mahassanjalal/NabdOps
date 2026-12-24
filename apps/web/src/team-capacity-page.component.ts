@@ -1,0 +1,31 @@
+import { Component, OnInit, effect, inject, signal } from '@angular/core';
+import { CommonModule } from '@angular/common';
+import { FormsModule } from '@angular/forms';
+import { OrganizationsService } from './organizations.service';
+import { TeamCapacityService } from './team-capacity.service';
+@Component({ selector: 'nabops-team-capacity-page', standalone: true, imports: [CommonModule, FormsModule], templateUrl: './team-capacity-page.component.html' })
+export class TeamCapacityPageComponent implements OnInit {
+  orgs = inject(OrganizationsService); api = inject(TeamCapacityService); Math = Math;
+  data = signal<any>(null); loading = signal(false); saving = signal(false); error = signal(''); notice = signal('');
+  allocationOpen = signal(false); profileOpen = signal(false); selectedMember = signal<any>(null); editingAllocation = signal<string | null>(null);
+  search = ''; filter = 'ALL'; weeks = 6;
+  allocation: any = { membershipId: '', projectId: '', weeklyHours: 8, startDate: '', endDate: '', notes: '' };
+  profile: any = { weeklyCapacityHours: 40, title: '', skills: '' };
+  private sync = effect(() => { const org = this.orgs.active(); if (org) this.load(org.id); });
+  ngOnInit() { if (!this.orgs.active()) this.orgs.load(); }
+  load(orgId: string) { this.loading.set(true); this.error.set(''); this.api.overview(orgId, '', this.weeks).subscribe({ next: value => { this.data.set(value); this.loading.set(false); }, error: e => { this.error.set(e.error?.message || 'Unable to load team capacity'); this.loading.set(false); } }); }
+  get summary() { return this.data()?.summary || {}; }
+  get members() { return (this.data()?.members || []).filter((m: any) => (this.filter === 'ALL' || (this.filter === 'OVER' ? m.currentWeek.overallocated : m.role === this.filter)) && (m.displayName + ' ' + m.email + ' ' + m.title + ' ' + m.skills.join(' ')).toLowerCase().includes(this.search.toLowerCase())); }
+  get projects() { return this.data()?.projects || []; }
+  get activeMembers() { return (this.data()?.members || []).filter((member: any) => member.isActive); }
+  openProfile(member: any) { this.selectedMember.set(member); this.profile = { weeklyCapacityHours: member.weeklyCapacityHours, title: member.title || '', skills: (member.skills || []).join(', ') }; this.profileOpen.set(true); }
+  saveProfile() { const org = this.orgs.active(), member = this.selectedMember(); if (!org || !member) return; this.saving.set(true); this.api.saveProfile(org.id, member.membershipId, this.profile).subscribe({ next: () => { this.saving.set(false); this.profileOpen.set(false); this.notice.set('Capacity profile saved.'); this.load(org.id); }, error: e => { this.saving.set(false); this.error.set(e.error?.message || 'Could not save profile'); } }); }
+  openAllocation(member?: any) { this.editingAllocation.set(null); this.allocation = { membershipId: member?.membershipId || '', projectId: '', weeklyHours: 8, startDate: this.today(), endDate: this.plusDays(27), notes: '' }; this.allocationOpen.set(true); }
+  editAllocation(row: any, membershipId: string) { this.editingAllocation.set(row.id); this.allocation = { membershipId, projectId: row.projectId, weeklyHours: row.weeklyHours, startDate: new Date(row.startDate).toISOString().slice(0, 10), endDate: new Date(row.endDate).toISOString().slice(0, 10), notes: row.notes || '' }; this.allocationOpen.set(true); }
+  createAllocation() { const org = this.orgs.active(); if (!org) return; this.saving.set(true); const id = this.editingAllocation(); const request = id ? this.api.updateAllocation(org.id, id, this.allocation) : this.api.createAllocation(org.id, this.allocation); request.subscribe({ next: () => { this.saving.set(false); this.allocationOpen.set(false); this.editingAllocation.set(null); this.notice.set(id ? 'Project allocation updated.' : 'Project allocation created.'); this.load(org.id); }, error: e => { this.saving.set(false); this.error.set(e.error?.message || 'Could not save allocation'); } }); }
+  removeAllocation(row: any) { const org = this.orgs.active(); if (org && confirm('Remove this project allocation?')) this.api.removeAllocation(org.id, row.id).subscribe({ next: () => { this.notice.set('Allocation removed.'); this.load(org.id); }, error: e => this.error.set(e.error?.message || 'Could not remove allocation') }); }
+  today() { return new Date().toISOString().slice(0, 10); }
+  plusDays(days: number) { const d = new Date(); d.setDate(d.getDate() + days); return d.toISOString().slice(0, 10); }
+  utilizationClass(value: number) { return value > 100 ? 'text-rose-700 bg-rose-50' : value >= 90 ? 'text-amber-700 bg-amber-50' : 'text-emerald-700 bg-emerald-50'; }
+  trackWeek(_: number, week: any) { return week.weekStart; }
+}
