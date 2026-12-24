@@ -7,7 +7,7 @@
 Make NabdOps usable in Arabic and English with right-to-left layout, and add core tenant security controls: domain-restricted invitations, single sign-on, audit export and deployment profiles.
 
 ## Milestones
-1. **Arabic/English language switch** — shared `I18nService` stores the language choice, switches `lang` and `dir` on the document, and translates the workspace shell, authentication screens, overview, reports, assistant, organization settings and team headings. Complete.
+1. **Arabic/English language switch** — shared `I18nService` stores the language choice, switches `lang` and `dir` on the document, and translates the workspace shell, authentication screens, overview, reports, assistant, organization settings, team headings, and the core labels of Projects, Delivery Health, Team Capacity and Integrations. Complete.
 2. **RTL layout** — the shell sidebar and main content mirror when the document direction is RTL. Complete.
 3. **Tenant controls** — organization settings store allowed invitation email domains. Invitations to other domains are rejected. Complete.
 4. **Single sign-on (SSO)** — OIDC configuration per organization with issuer URL, client ID and encrypted client secret (write-only). OIDC authorization code flow starts at `/api/auth/sso/:slug/start`, handles the provider callback, verifies the ID token signature and claims against provider JWKS, enforces allowed email domains, provisions the member, and exchanges a short-lived login code for normal access and refresh tokens. Complete.
@@ -40,7 +40,7 @@ Make NabdOps usable in Arabic and English with right-to-left layout, and add cor
 - Audit export is limited to OWNER and ADMIN.
 
 ## Boundaries and follow-on
-- Localization covers the shared shell and key screens. Older domain screens (Projects, Delivery Health, Team Capacity, Integrations) still use English content labels inside the RTL-aware layout; full page-by-page translation is follow-on work.
+- Localization covers the shared shell and all core screen headings, KPIs, tables, empty states, primary actions and dialogs. Some long helper sentences and provider-specific setup notes remain in English.
 - SAML is not implemented; SSO currently uses OIDC.
 - Domain verification via DNS is not implemented.
 - Enterprise SSO runtime behavior was not tested against a live identity provider.

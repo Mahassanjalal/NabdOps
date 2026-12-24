@@ -32,11 +32,10 @@ Give leadership a live, organization-scoped executive view of portfolio health, 
 - Every metric is derived from live workspace data: projects, milestones, imported work items, dependencies, escalations, capacity profiles and allocations.
 - Executive confidence uses the same transparent rule-based heuristic described in the delivery health plan.
 - Saved view names are unique per workspace. Views store filters only; they never bypass organization membership or role checks.
-- Schedule records store cadence, recipients, enabled state and next run time. They do not send email yet; delivery is a follow-on integration.
+- Schedule records store cadence, recipients, enabled state and next run time. The API runs due schedules in-process and records `ReportScheduleRun` history. Email is sent when `EMAIL_API_KEY` is configured; otherwise the run records `SKIPPED` with the reason.
 - All reports reads require organization membership. Saved view and schedule changes require OWNER, ADMIN or MANAGER and write audit events.
 
 ## Follow-on
-- Background runner that executes schedules, renders report snapshots and sends email.
-- CSV and PDF report attachments with branding.
+- External background worker option (`DISABLE_SCHEDULER=true`) and PDF report snapshots with branding.
 - Historical report snapshots and trend charts.
 - Custom date ranges and per-project report scoping.

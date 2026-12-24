@@ -103,6 +103,11 @@ export class ReportsPageComponent implements OnInit {
     const org = this.orgs.active(); if (!org) return;
     this.api.updateSchedule(org.id, row.id, { enabled: !row.enabled }).subscribe({ next: () => { this.notice.set(row.enabled ? 'Schedule paused.' : 'Schedule enabled.'); this.api.schedules(org.id).subscribe(rows => this.schedules.set(rows)); }, error: e => this.error.set(e.error?.message || 'Could not update schedule') });
   }
+  runSchedule(row: any) {
+    const org = this.orgs.active(); if (!org) return;
+    this.error.set(''); this.notice.set('Running report…');
+    this.api.runSchedule(org.id, row.id).subscribe({ next: run => { this.notice.set(`Report run completed. Delivery: ${run.deliveryStatus.replace('_',' ')} (${run.deliveryDetail || 'no detail'}).`); this.api.schedules(org.id).subscribe(rows => this.schedules.set(rows)); }, error: e => { this.error.set(e.error?.message || 'Could not run schedule'); this.api.schedules(org.id).subscribe(rows => this.schedules.set(rows)); } });
+  }
   removeSchedule(row: any) {
     const org = this.orgs.active(); if (!org || !confirm(`Delete schedule "${row.name}"?`)) return;
     this.api.removeSchedule(org.id, row.id).subscribe({ next: () => { this.notice.set('Schedule deleted.'); this.api.schedules(org.id).subscribe(rows => this.schedules.set(rows)); }, error: e => this.error.set(e.error?.message || 'Could not delete schedule') });

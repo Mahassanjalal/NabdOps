@@ -15,4 +15,5 @@ export class ReportsService {
   createSchedule(orgId: string, payload: any) { return this.http.post<any>(`/api/organizations/${orgId}/reports/schedules`, payload); }
   updateSchedule(orgId: string, id: string, payload: any) { return this.http.patch<any>(`/api/organizations/${orgId}/reports/schedules/${id}`, payload); }
   removeSchedule(orgId: string, id: string) { return this.http.delete<any>(`/api/organizations/${orgId}/reports/schedules/${id}`); }
+  runSchedule(orgId: string, id: string) { return this.http.post<any>(`/api/organizations/${orgId}/reports/schedules/${id}/run`, {}); }
 }

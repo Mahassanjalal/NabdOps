@@ -15,5 +15,6 @@ export class ReportsController {
   @Get('schedules') schedules(@Param('orgId') orgId: string, @Req() req: any) { return this.service.schedules(orgId, req.user); }
   @Post('schedules') createSchedule(@Param('orgId') orgId: string, @Req() req: any, @Body() dto: CreateReportScheduleDto) { return this.service.createSchedule(orgId, req.user, dto); }
   @Patch('schedules/:id') updateSchedule(@Param('orgId') orgId: string, @Param('id') id: string, @Req() req: any, @Body() dto: UpdateReportScheduleDto) { return this.service.updateSchedule(orgId, req.user, id, dto); }
+  @Post('schedules/:id/run') runSchedule(@Param('orgId') orgId: string, @Param('id') id: string, @Req() req: any) { return this.service.runScheduleNow(orgId, req.user, id); }
   @Delete('schedules/:id') removeSchedule(@Param('orgId') orgId: string, @Param('id') id: string, @Req() req: any) { return this.service.removeSchedule(orgId, req.user, id); }
 }

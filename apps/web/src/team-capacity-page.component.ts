@@ -3,9 +3,10 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { OrganizationsService } from './organizations.service';
 import { TeamCapacityService } from './team-capacity.service';
+import { I18nService } from './i18n.service';
 @Component({ selector: 'nabops-team-capacity-page', standalone: true, imports: [CommonModule, FormsModule], templateUrl: './team-capacity-page.component.html' })
 export class TeamCapacityPageComponent implements OnInit {
-  orgs = inject(OrganizationsService); api = inject(TeamCapacityService); Math = Math;
+  orgs = inject(OrganizationsService); api = inject(TeamCapacityService); i18n = inject(I18nService); Math = Math;
   data = signal<any>(null); loading = signal(false); saving = signal(false); error = signal(''); notice = signal('');
   allocationOpen = signal(false); profileOpen = signal(false); selectedMember = signal<any>(null); editingAllocation = signal<string | null>(null);
   search = ''; filter = 'ALL'; weeks = 6;
