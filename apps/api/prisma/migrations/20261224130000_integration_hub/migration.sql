@@ -1,0 +1,17 @@
+CREATE TYPE "IntegrationProvider" AS ENUM ('JIRA_CLOUD','AZURE_DEVOPS');
+CREATE TYPE "IntegrationConnectionStatus" AS ENUM ('PENDING','CONNECTED','ERROR','DISCONNECTED');
+CREATE TYPE "IntegrationSyncStatus" AS ENUM ('RUNNING','SUCCEEDED','FAILED');
+CREATE TABLE "IntegrationConnection" ("id" TEXT NOT NULL,"organizationId" TEXT NOT NULL,"createdById" TEXT NOT NULL,"provider" "IntegrationProvider" NOT NULL,"name" TEXT NOT NULL,"baseUrl" TEXT NOT NULL,"accountEmail" TEXT,"encryptedCredential" TEXT NOT NULL,"credentialHint" TEXT,"status" "IntegrationConnectionStatus" NOT NULL DEFAULT 'PENDING',"lastSyncAt" TIMESTAMP(3),"lastError" TEXT,"createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,"updatedAt" TIMESTAMP(3) NOT NULL,CONSTRAINT "IntegrationConnection_pkey" PRIMARY KEY ("id"));
+CREATE TABLE "ExternalWorkItem" ("id" TEXT NOT NULL,"organizationId" TEXT NOT NULL,"connectionId" TEXT NOT NULL,"externalId" TEXT NOT NULL,"projectKey" TEXT,"title" TEXT NOT NULL,"description" TEXT,"workItemType" TEXT,"status" TEXT,"priority" TEXT,"assigneeName" TEXT,"assigneeEmail" TEXT,"externalUrl" TEXT NOT NULL,"dueDate" TIMESTAMP(3),"sourceUpdatedAt" TIMESTAMP(3),"importedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,"updatedAt" TIMESTAMP(3) NOT NULL,CONSTRAINT "ExternalWorkItem_pkey" PRIMARY KEY ("id"));
+CREATE TABLE "IntegrationSyncRun" ("id" TEXT NOT NULL,"connectionId" TEXT NOT NULL,"status" "IntegrationSyncStatus" NOT NULL DEFAULT 'RUNNING',"startedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,"completedAt" TIMESTAMP(3),"fetchedCount" INTEGER NOT NULL DEFAULT 0,"createdCount" INTEGER NOT NULL DEFAULT 0,"updatedCount" INTEGER NOT NULL DEFAULT 0,"errorMessage" TEXT,CONSTRAINT "IntegrationSyncRun_pkey" PRIMARY KEY ("id"));
+CREATE INDEX "IntegrationConnection_organizationId_provider_idx" ON "IntegrationConnection"("organizationId","provider");
+CREATE INDEX "IntegrationConnection_organizationId_status_idx" ON "IntegrationConnection"("organizationId","status");
+CREATE UNIQUE INDEX "ExternalWorkItem_connectionId_externalId_key" ON "ExternalWorkItem"("connectionId","externalId");
+CREATE INDEX "ExternalWorkItem_organizationId_status_idx" ON "ExternalWorkItem"("organizationId","status");
+CREATE INDEX "ExternalWorkItem_organizationId_sourceUpdatedAt_idx" ON "ExternalWorkItem"("organizationId","sourceUpdatedAt");
+CREATE INDEX "ExternalWorkItem_connectionId_projectKey_idx" ON "ExternalWorkItem"("connectionId","projectKey");
+CREATE INDEX "IntegrationSyncRun_connectionId_startedAt_idx" ON "IntegrationSyncRun"("connectionId","startedAt");
+ALTER TABLE "IntegrationConnection" ADD CONSTRAINT "IntegrationConnection_organizationId_fkey" FOREIGN KEY ("organizationId") REFERENCES "Organization"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "IntegrationConnection" ADD CONSTRAINT "IntegrationConnection_createdById_fkey" FOREIGN KEY ("createdById") REFERENCES "User"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "ExternalWorkItem" ADD CONSTRAINT "ExternalWorkItem_connectionId_fkey" FOREIGN KEY ("connectionId") REFERENCES "IntegrationConnection"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "IntegrationSyncRun" ADD CONSTRAINT "IntegrationSyncRun_connectionId_fkey" FOREIGN KEY ("connectionId") REFERENCES "IntegrationConnection"("id") ON DELETE CASCADE ON UPDATE CASCADE;

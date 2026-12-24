@@ -52,6 +52,7 @@ model User {
   sentInvites Invitation[] @relation("InviteCreator")
   auditEvents AuditEvent[] @relation("AuditActor")
   ownedProjects Project[]
+  createdIntegrations IntegrationConnection[]
 }
 model Organization {
   id String @id @default(cuid())
@@ -68,6 +69,7 @@ model Organization {
   invitations Invitation[]
   auditEvents AuditEvent[]
   projects Project[]
+  integrations IntegrationConnection[]
 }
 model Membership {
   id String @id @default(cuid())
@@ -141,4 +143,67 @@ model Milestone {
   updatedAt DateTime @updatedAt
   project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
   @@index([projectId, dueDate])
+}
+
+enum IntegrationProvider {\n  JIRA_CLOUD\n  AZURE_DEVOPS\n}
+enum IntegrationConnectionStatus {\n  PENDING\n  CONNECTED\n  ERROR\n  DISCONNECTED\n}
+enum IntegrationSyncStatus {\n  RUNNING\n  SUCCEEDED\n  FAILED\n}
+model IntegrationConnection {
+ id String @id @default(cuid())
+ organizationId String
+ createdById String
+ provider IntegrationProvider
+ name String
+ baseUrl String
+ accountEmail String?
+ encryptedCredential String
+ credentialHint String?
+ status IntegrationConnectionStatus @default(PENDING)
+ lastSyncAt DateTime?
+ lastError String?
+ createdAt DateTime @default(now())
+ updatedAt DateTime @updatedAt
+ organization Organization @relation(fields:[organizationId],references:[id],onDelete:Cascade)
+ createdBy User @relation(fields:[createdById],references:[id],onDelete:Restrict)
+ workItems ExternalWorkItem[]
+ syncRuns IntegrationSyncRun[]
+ @@index([organizationId,provider])
+ @@index([organizationId,status])
+}
+model ExternalWorkItem {
+ id String @id @default(cuid())
+ organizationId String
+ connectionId String
+ externalId String
+ projectKey String?
+ title String
+ description String?
+ workItemType String?
+ status String?
+ priority String?
+ assigneeName String?
+ assigneeEmail String?
+ externalUrl String
+ dueDate DateTime?
+ sourceUpdatedAt DateTime?
+ importedAt DateTime @default(now())
+ updatedAt DateTime @updatedAt
+ connection IntegrationConnection @relation(fields:[connectionId],references:[id],onDelete:Cascade)
+ @@unique([connectionId,externalId])
+ @@index([organizationId,status])
+ @@index([organizationId,sourceUpdatedAt])
+ @@index([connectionId,projectKey])
+}
+model IntegrationSyncRun {
+ id String @id @default(cuid())
+ connectionId String
+ status IntegrationSyncStatus @default(RUNNING)
+ startedAt DateTime @default(now())
+ completedAt DateTime?
+ fetchedCount Int @default(0)
+ createdCount Int @default(0)
+ updatedCount Int @default(0)
+ errorMessage String?
+ connection IntegrationConnection @relation(fields:[connectionId],references:[id],onDelete:Cascade)
+ @@index([connectionId,startedAt])
 }

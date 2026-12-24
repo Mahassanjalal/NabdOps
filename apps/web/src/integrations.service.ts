@@ -1,0 +1,13 @@
+import { Injectable, inject } from '@angular/core';
+import { HttpClient, HttpParams } from '@angular/common/http';
+@Injectable({providedIn:'root'})
+export class IntegrationsService {
+ private http=inject(HttpClient);
+ list(org:string){return this.http.get<any[]>(`/api/organizations/${org}/integrations`);}
+ create(org:string,data:any){return this.http.post<any>(`/api/organizations/${org}/integrations`,data);}
+ test(org:string,id:string){return this.http.post<any>(`/api/organizations/${org}/integrations/${id}/test`,{});}
+ sync(org:string,id:string){return this.http.post<any>(`/api/organizations/${org}/integrations/${id}/sync`,{});}
+ remove(org:string,id:string){return this.http.delete<any>(`/api/organizations/${org}/integrations/${id}`);}
+ workItems(org:string,id:string,search='',status=''){let p=new HttpParams();if(search)p=p.set('search',search);if(status)p=p.set('status',status);return this.http.get<any[]>(`/api/organizations/${org}/integrations/${id}/work-items`,{params:p});}
+ runs(org:string,id:string){return this.http.get<any[]>(`/api/organizations/${org}/integrations/${id}/runs`);}
+}
