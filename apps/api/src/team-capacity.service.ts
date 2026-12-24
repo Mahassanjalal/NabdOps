@@ -329,6 +329,239 @@ export class TeamCapacityService {
     };
   }
 
+  private workdays(start: Date, end: Date) {
+    let days = 0;
+    const cursor = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth(), start.getUTCDate()));
+    const last = new Date(Date.UTC(end.getUTCFullYear(), end.getUTCMonth(), end.getUTCDate()));
+    while (cursor <= last) {
+      const day = cursor.getUTCDay();
+      if (day !== 0 && day !== 6) days++;
+      cursor.setUTCDate(cursor.getUTCDate() + 1);
+    }
+    return days;
+  }
+  private overlapWorkdays(startA: Date, endA: Date, startB: Date, endB: Date) {
+    const start = new Date(Math.max(new Date(startA).getTime(), new Date(startB).getTime()));
+    const end = new Date(Math.min(new Date(endA).getTime(), new Date(endB).getTime()));
+    if (end < start) return 0;
+    return this.workdays(start, end);
+  }
+  async sprints(orgId: string, user: any, fromValue?: string, toValue?: string) {
+    await this.access(orgId, user.id);
+    const from = fromValue && !Number.isNaN(Date.parse(fromValue)) ? new Date(fromValue) : new Date(Date.now() - 14 * DAY);
+    const to = toValue && !Number.isNaN(Date.parse(toValue)) ? new Date(toValue) : new Date(Date.now() + 60 * DAY);
+    const [sprints, members, ptoEntries, allocations] = await Promise.all([
+      this.db.sprint.findMany({
+        where: { organizationId: orgId, startDate: { lte: to }, endDate: { gte: from } },
+        include: {
+          project: { select: { id: true, name: true, key: true, status: true } },
+          createdBy: { select: { id: true, displayName: true } },
+          commitments: { include: { membership: { include: { user: { select: { displayName: true, email: true, isActive: true } } } } } }
+        },
+        orderBy: [{ startDate: 'asc' }, { name: 'asc' }]
+      }),
+      this.db.membership.findMany({ where: { organizationId: orgId }, include: { user: { select: { displayName: true, email: true, isActive: true } }, capacityProfile: true } }),
+      this.db.ptoEntry.findMany({ where: { organizationId: orgId, startDate: { lte: to }, endDate: { gte: from } } }),
+      this.db.capacityAllocation.findMany({ where: { organizationId: orgId, startDate: { lte: to }, endDate: { gte: from } } })
+    ]);
+    const memberById = new Map(members.map(member => [member.id, member]));
+    const today = new Date();
+    const rows = sprints.map(sprint => {
+      const totalDays = this.workdays(sprint.startDate, sprint.endDate);
+      const committedByMember = new Map(sprint.commitments.map(commitment => [commitment.membershipId, commitment]));
+      const assignedMembers = allocations
+        .filter(allocation => allocation.projectId === sprint.projectId)
+        .filter(allocation => this.overlapWorkdays(allocation.startDate, allocation.endDate, sprint.startDate, sprint.endDate) > 0)
+        .map(allocation => allocation.membershipId);
+      const memberIds = new Set<string>([...committedByMember.keys(), ...assignedMembers]);
+      const membersOfSprint = [...memberIds]
+        .filter(id => memberById.has(id))
+        .map(id => {
+          const member = memberById.get(id)!;
+          const weeklyCapacity = member.capacityProfile?.weeklyCapacityHours ?? 40;
+          const ptoDays = ptoEntries
+            .filter(entry => entry.membershipId === id)
+            .reduce((sum, entry) => sum + this.overlapWorkdays(entry.startDate, entry.endDate, sprint.startDate, sprint.endDate), 0);
+          const capacityHours = Math.max(0, Math.round((weeklyCapacity / 5) * totalDays - ptoDays * 8));
+          const allocatedHours = Math.round(allocations
+            .filter(allocation => allocation.membershipId === id && allocation.projectId === sprint.projectId)
+            .reduce((sum, allocation) => sum + (allocation.weeklyHours / 5) * this.overlapWorkdays(allocation.startDate, allocation.endDate, sprint.startDate, sprint.endDate), 0) * 10) / 10;
+          const committedHours = Math.round((committedByMember.get(id)?.committedHours || 0) * 10) / 10;
+          return {
+            membershipId: id, displayName: member.user.displayName, email: member.user.email, isActive: member.user.isActive,
+            title: member.capacityProfile?.title || member.title || '', skills: member.capacityProfile?.skills || [],
+            weeklyCapacityHours: weeklyCapacity, ptoDays, capacityHours, allocatedHours, committedHours,
+            remainingHours: Math.round((capacityHours - committedHours) * 10) / 10,
+            utilization: capacityHours ? Math.round(committedHours / capacityHours * 100) : (committedHours ? 100 : 0),
+            overCommitted: committedHours > capacityHours,
+            notes: committedByMember.get(id)?.notes || ''
+          };
+        })
+        .sort((a, b) => b.utilization - a.utilization || a.displayName.localeCompare(b.displayName));
+      const capacityHours = membersOfSprint.reduce((sum, member) => sum + member.capacityHours, 0);
+      const committedHours = membersOfSprint.reduce((sum, member) => sum + member.committedHours, 0);
+      return {
+        id: sprint.id, name: sprint.name, goal: sprint.goal || '', status: sprint.status,
+        startDate: sprint.startDate, endDate: sprint.endDate, workdays: totalDays,
+        project: sprint.project, createdBy: sprint.createdBy.displayName,
+        capacityHours: Math.round(capacityHours * 10) / 10,
+        committedHours: Math.round(committedHours * 10) / 10,
+        remainingHours: Math.round((capacityHours - committedHours) * 10) / 10,
+        coverage: capacityHours ? Math.round(committedHours / capacityHours * 100) : (committedHours ? 100 : 0),
+        overCommittedMembers: membersOfSprint.filter(member => member.overCommitted).length,
+        phase: today < new Date(sprint.startDate) ? 'UPCOMING' : today > new Date(sprint.endDate) ? 'CLOSED' : 'ACTIVE',
+        members: membersOfSprint
+      };
+    });
+    return {
+      generatedAt: new Date().toISOString(),
+      summary: {
+        sprintCount: rows.length,
+        activeSprints: rows.filter(sprint => sprint.phase === 'ACTIVE').length,
+        committedHours: Math.round(rows.reduce((sum, sprint) => sum + sprint.committedHours, 0) * 10) / 10,
+        capacityHours: Math.round(rows.reduce((sum, sprint) => sum + sprint.capacityHours, 0) * 10) / 10,
+        overCommittedMembers: rows.reduce((sum, sprint) => sum + sprint.overCommittedMembers, 0)
+      },
+      sprints: rows,
+      projects: await this.db.project.findMany({ where: { organizationId: orgId, status: { not: 'ARCHIVED' } }, select: { id: true, name: true, key: true }, orderBy: { name: 'asc' } })
+    };
+  }
+  private async validateSprint(orgId: string, body: any, existing?: any) {
+    const name = String(body.name ?? existing?.name ?? '').trim();
+    if (name.length < 2 || name.length > 80) throw new BadRequestException('Sprint name must be between 2 and 80 characters');
+    const projectId = body.projectId || existing?.projectId;
+    const project = await this.db.project.findFirst({ where: { id: projectId, organizationId: orgId } });
+    if (!project || project.status === 'ARCHIVED') throw new NotFoundException('Active project not found in this workspace');
+    const startDate = body.startDate ? new Date(body.startDate) : existing?.startDate;
+    const endDate = body.endDate ? new Date(body.endDate) : existing?.endDate;
+    if (!startDate || !endDate || Number.isNaN(startDate.getTime()) || Number.isNaN(endDate.getTime()) || endDate < startDate) throw new BadRequestException('A valid sprint date range is required');
+    if (this.workdays(startDate, endDate) === 0) throw new BadRequestException('The sprint must include at least one working day');
+    const status = ['PLANNED', 'ACTIVE', 'CLOSED'].includes(body.status) ? body.status : (existing?.status || 'PLANNED');
+    return { name, projectId, startDate, endDate, status, goal: body.goal === undefined ? existing?.goal ?? null : String(body.goal).trim() || null };
+  }
+  async createSprint(orgId: string, user: any, body: any) {
+    await this.access(orgId, user.id, true);
+    const data = await this.validateSprint(orgId, body);
+    const duplicate = await this.db.sprint.findFirst({ where: { organizationId: orgId, projectId: data.projectId, name: data.name } });
+    if (duplicate) throw new BadRequestException('A sprint with this name already exists in the project');
+    const row = await this.db.sprint.create({ data: { organizationId: orgId, createdById: user.id, ...data } });
+    await this.audit(orgId, user.id, 'capacity.sprint.created', 'sprint', row.id, { projectId: row.projectId, name: row.name });
+    return row;
+  }
+  async updateSprint(orgId: string, user: any, id: string, body: any) {
+    await this.access(orgId, user.id, true);
+    const existing = await this.db.sprint.findFirst({ where: { id, organizationId: orgId } });
+    if (!existing) throw new NotFoundException('Sprint not found');
+    const data = await this.validateSprint(orgId, body, existing);
+    const duplicate = await this.db.sprint.findFirst({ where: { organizationId: orgId, projectId: data.projectId, name: data.name, id: { not: id } } });
+    if (duplicate) throw new BadRequestException('A sprint with this name already exists in the project');
+    const row = await this.db.sprint.update({ where: { id }, data });
+    await this.audit(orgId, user.id, 'capacity.sprint.updated', 'sprint', id, { name: row.name, status: row.status });
+    return row;
+  }
+  async removeSprint(orgId: string, user: any, id: string) {
+    await this.access(orgId, user.id, true);
+    const row = await this.db.sprint.findFirst({ where: { id, organizationId: orgId } });
+    if (!row) throw new NotFoundException('Sprint not found');
+    await this.db.sprint.delete({ where: { id } });
+    await this.audit(orgId, user.id, 'capacity.sprint.deleted', 'sprint', id);
+    return { success: true };
+  }
+  async setSprintCommitment(orgId: string, user: any, sprintId: string, body: any) {
+    await this.access(orgId, user.id, true);
+    const sprint = await this.db.sprint.findFirst({ where: { id: sprintId, organizationId: orgId } });
+    if (!sprint) throw new NotFoundException('Sprint not found');
+    const membership = await this.db.membership.findFirst({ where: { id: body.membershipId, organizationId: orgId } });
+    if (!membership) throw new NotFoundException('Team member not found in this workspace');
+    const committedHours = Number(body.committedHours);
+    if (!Number.isFinite(committedHours) || committedHours < 0 || committedHours > 400) throw new BadRequestException('Committed hours must be between 0 and 400');
+    const row = await this.db.sprintCommitment.upsert({
+      where: { sprintId_membershipId: { sprintId, membershipId: body.membershipId } },
+      create: { sprintId, membershipId: body.membershipId, committedHours, notes: body.notes?.trim() || null },
+      update: { committedHours, notes: body.notes === undefined ? undefined : body.notes?.trim() || null }
+    });
+    await this.audit(orgId, user.id, 'capacity.sprint.commitment.updated', 'sprint_commitment', row.id, { sprintId, membershipId: body.membershipId, committedHours });
+    return row;
+  }
+  async allocationRequests(orgId: string, user: any) {
+    await this.access(orgId, user.id);
+    const rows = await this.db.allocationRequest.findMany({
+      where: { organizationId: orgId },
+      include: {
+        membership: { include: { user: { select: { id: true, displayName: true, email: true } } } },
+        project: { select: { id: true, name: true, key: true } },
+        requestedBy: { select: { id: true, displayName: true } },
+        decidedBy: { select: { id: true, displayName: true } }
+      },
+      orderBy: [{ createdAt: 'desc' }],
+      take: 100
+    });
+    return rows.sort((a, b) => (a.status === 'PENDING' ? 0 : 1) - (b.status === 'PENDING' ? 0 : 1) || b.createdAt.getTime() - a.createdAt.getTime());
+  }
+  async createAllocationRequest(orgId: string, user: any, body: any) {
+    const member = await this.db.membership.findUnique({ where: { organizationId_userId: { organizationId: orgId, userId: user.id } } });
+    if (!member) throw new NotFoundException('Workspace not found');
+    const startDate = new Date(body.startDate), endDate = new Date(body.endDate), weeklyHours = Number(body.weeklyHours);
+    await this.validateAllocation(orgId, body.membershipId, body.projectId, startDate, endDate, weeklyHours);
+    if (body.targetAllocationId) {
+      const target = await this.db.capacityAllocation.findFirst({ where: { id: body.targetAllocationId, organizationId: orgId } });
+      if (!target) throw new NotFoundException('Allocation to change was not found');
+      if (target.membershipId !== body.membershipId) throw new BadRequestException('The requested member does not match the allocation');
+    }
+    const row = await this.db.allocationRequest.create({
+      data: {
+        organizationId: orgId, membershipId: body.membershipId, projectId: body.projectId, weeklyHours, startDate, endDate,
+        notes: body.notes?.trim() || null, targetAllocationId: body.targetAllocationId || null, requestedById: user.id
+      }
+    });
+    await this.audit(orgId, user.id, 'capacity.allocation.requested', 'allocation_request', row.id, { membershipId: row.membershipId, projectId: row.projectId, weeklyHours });
+    return row;
+  }
+  async decideAllocationRequest(orgId: string, user: any, id: string, body: any) {
+    await this.access(orgId, user.id, true);
+    const existing = await this.db.allocationRequest.findFirst({ where: { id, organizationId: orgId } });
+    if (!existing) throw new NotFoundException('Allocation request not found');
+    if (existing.status !== 'PENDING') throw new BadRequestException('This request was already decided');
+    const approve = body?.decision !== 'REJECT';
+    const decisionNote = body?.note?.trim() || null;
+    if (!approve) {
+      const row = await this.db.allocationRequest.update({ where: { id }, data: { status: 'REJECTED', decidedById: user.id, decidedAt: new Date(), decisionNote } });
+      await this.audit(orgId, user.id, 'capacity.allocation.rejected', 'allocation_request', id, { decisionNote });
+      return row;
+    }
+    await this.validateAllocation(orgId, existing.membershipId, existing.projectId, existing.startDate, existing.endDate, existing.weeklyHours);
+    const row = await this.db.$transaction(async tx => {
+      const allocation = existing.targetAllocationId
+        ? await tx.capacityAllocation.update({
+            where: { id: existing.targetAllocationId },
+            data: { projectId: existing.projectId, weeklyHours: existing.weeklyHours, startDate: existing.startDate, endDate: existing.endDate, notes: existing.notes }
+          })
+        : await tx.capacityAllocation.create({
+            data: {
+              organizationId: orgId, membershipId: existing.membershipId, projectId: existing.projectId, weeklyHours: existing.weeklyHours,
+              startDate: existing.startDate, endDate: existing.endDate, notes: existing.notes, createdById: existing.requestedById
+            }
+          });
+      return tx.allocationRequest.update({
+        where: { id },
+        data: { status: 'APPROVED', decidedById: user.id, decidedAt: new Date(), decisionNote, resultingAllocationId: allocation.id }
+      });
+    });
+    await this.audit(orgId, user.id, 'capacity.allocation.approved', 'allocation_request', id, { resultingAllocationId: row.resultingAllocationId });
+    return row;
+  }
+  async cancelAllocationRequest(orgId: string, user: any, id: string) {
+    const existing = await this.db.allocationRequest.findFirst({ where: { id, organizationId: orgId } });
+    if (!existing) throw new NotFoundException('Allocation request not found');
+    const member = await this.db.membership.findUnique({ where: { organizationId_userId: { organizationId: orgId, userId: user.id } } });
+    const canManage = member && ['OWNER', 'ADMIN', 'MANAGER'].includes(member.role);
+    if (!canManage && existing.requestedById !== user.id) throw new ForbiddenException('You can only cancel your own requests');
+    if (existing.status !== 'PENDING') throw new BadRequestException('This request was already decided');
+    const row = await this.db.allocationRequest.update({ where: { id }, data: { status: 'CANCELLED', decidedAt: new Date(), decidedById: user.id } });
+    await this.audit(orgId, user.id, 'capacity.allocation.cancelled', 'allocation_request', id);
+    return row;
+  }
+
   private audit(organizationId: string, actorId: string, action: string, resource: string, resourceId: string, metadata?: any) {
     return this.db.auditEvent.create({ data: { organizationId, actorId, action, resource, resourceId, metadata } });
   }

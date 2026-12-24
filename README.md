@@ -33,6 +33,8 @@ The `screenshots/` folder contains captures of the running application.
 
 ### Delivery intelligence
 - Capacity what-if and workload balancing: ![Capacity what-if](screenshots/capacity-what-if.png)
+- Sprint commitments against real capacity: ![Sprint commitments](screenshots/capacity-sprints.png)
+- Allocation approval queue: ![Allocation approvals](screenshots/allocation-approvals.png)
 - Status drafts and stakeholder links: ![Reports communication](screenshots/reports-communication.png)
 - Read-only stakeholder report: ![Shared report](screenshots/shared-report.png)
 - Dashboard in dark mode: ![Dashboard dark](screenshots/dashboard-dark.png)
