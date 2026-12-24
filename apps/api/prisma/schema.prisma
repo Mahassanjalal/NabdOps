@@ -12,6 +12,9 @@ enum UserRole {
   ANALYST
   MEMBER
 }
+enum ProjectStatus { PLANNING ACTIVE AT_RISK BLOCKED COMPLETED ARCHIVED }
+enum ProjectPriority { LOW MEDIUM HIGH CRITICAL }
+enum MilestoneStatus { NOT_STARTED IN_PROGRESS COMPLETED BLOCKED }
 enum InviteStatus {
   PENDING
   ACCEPTED
@@ -31,6 +34,7 @@ model User {
   memberships Membership[]
   sentInvites Invitation[] @relation("InviteCreator")
   auditEvents AuditEvent[] @relation("AuditActor")
+  ownedProjects Project[]
 }
 model Organization {
   id String @id @default(cuid())
@@ -46,6 +50,7 @@ model Organization {
   memberships Membership[]
   invitations Invitation[]
   auditEvents AuditEvent[]
+  projects Project[]
 }
 model Membership {
   id String @id @default(cuid())
@@ -86,4 +91,37 @@ model AuditEvent {
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   actor User? @relation("AuditActor", fields: [actorId], references: [id], onDelete: SetNull)
   @@index([organizationId, createdAt])
+}
+model Project {
+  id String @id @default(cuid())
+  organizationId String
+  ownerId String
+  name String
+  key String
+  description String?
+  status ProjectStatus @default(PLANNING)
+  priority ProjectPriority @default(MEDIUM)
+  startDate DateTime?
+  targetDate DateTime?
+  progress Int @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  owner User @relation(fields: [ownerId], references: [id], onDelete: Restrict)
+  milestones Milestone[]
+  @@unique([organizationId, key])
+  @@index([organizationId, status])
+  @@index([ownerId])
+}
+model Milestone {
+  id String @id @default(cuid())
+  projectId String
+  name String
+  description String?
+  dueDate DateTime?
+  status MilestoneStatus @default(NOT_STARTED)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  @@index([projectId, dueDate])
 }

@@ -1,0 +1,12 @@
+CREATE TYPE "ProjectStatus" AS ENUM ('PLANNING','ACTIVE','AT_RISK','BLOCKED','COMPLETED','ARCHIVED');
+CREATE TYPE "ProjectPriority" AS ENUM ('LOW','MEDIUM','HIGH','CRITICAL');
+CREATE TYPE "MilestoneStatus" AS ENUM ('NOT_STARTED','IN_PROGRESS','COMPLETED','BLOCKED');
+CREATE TABLE "Project" ("id" TEXT NOT NULL,"organizationId" TEXT NOT NULL,"ownerId" TEXT NOT NULL,"name" TEXT NOT NULL,"key" TEXT NOT NULL,"description" TEXT,"status" "ProjectStatus" NOT NULL DEFAULT 'PLANNING',"priority" "ProjectPriority" NOT NULL DEFAULT 'MEDIUM',"startDate" TIMESTAMP(3),"targetDate" TIMESTAMP(3),"progress" INTEGER NOT NULL DEFAULT 0,"createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,"updatedAt" TIMESTAMP(3) NOT NULL,CONSTRAINT "Project_pkey" PRIMARY KEY ("id"));
+CREATE TABLE "Milestone" ("id" TEXT NOT NULL,"projectId" TEXT NOT NULL,"name" TEXT NOT NULL,"description" TEXT,"dueDate" TIMESTAMP(3),"status" "MilestoneStatus" NOT NULL DEFAULT 'NOT_STARTED',"createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,"updatedAt" TIMESTAMP(3) NOT NULL,CONSTRAINT "Milestone_pkey" PRIMARY KEY ("id"));
+CREATE UNIQUE INDEX "Project_organizationId_key_key" ON "Project"("organizationId","key");
+CREATE INDEX "Project_organizationId_status_idx" ON "Project"("organizationId","status");
+CREATE INDEX "Project_ownerId_idx" ON "Project"("ownerId");
+CREATE INDEX "Milestone_projectId_dueDate_idx" ON "Milestone"("projectId","dueDate");
+ALTER TABLE "Project" ADD CONSTRAINT "Project_organizationId_fkey" FOREIGN KEY ("organizationId") REFERENCES "Organization"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "Project" ADD CONSTRAINT "Project_ownerId_fkey" FOREIGN KEY ("ownerId") REFERENCES "User"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "Milestone" ADD CONSTRAINT "Milestone_projectId_fkey" FOREIGN KEY ("projectId") REFERENCES "Project"("id") ON DELETE CASCADE ON UPDATE CASCADE;
