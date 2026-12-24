@@ -63,6 +63,13 @@ model Organization {
   industry String?
   size String?
   timezone String @default("Asia/Riyadh")
+  allowedEmailDomains String[] @default([])
+  ssoEnabled Boolean @default(false)
+  ssoProvider String?
+  ssoIssuerUrl String?
+  ssoClientId String?
+  ssoClientSecretEncrypted String?
+  ssoClientSecretHint String?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
   memberships Membership[]
@@ -74,6 +81,7 @@ model Organization {
   capacityAllocations CapacityAllocation[]
   savedReportViews SavedReportView[]
   reportSchedules ReportSchedule[]
+  assistantActions AssistantAction[]
 }
 model Membership {
   id String @id @default(cuid())
@@ -321,4 +329,24 @@ model ReportSchedule {
   updatedAt DateTime @updatedAt
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   @@index([organizationId, enabled])
+}
+
+model AssistantAction {
+  id String @id @default(cuid())
+  organizationId String
+  requestedById String
+  actionType String
+  summary String
+  payload Json?
+  evidenceIds Json?
+  status String @default("PENDING")
+  result Json?
+  decidedById String?
+  decidedAt DateTime?
+  executedAt DateTime?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  @@index([organizationId, status])
+  @@index([organizationId, createdAt])
 }
