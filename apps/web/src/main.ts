@@ -8,24 +8,25 @@ import { WorkspaceComponent } from './workspace.component';
 import { WorkspacePageComponent } from './workspace-page.component';
 import { ProjectsPageComponent } from './projects-page.component';
 import { IntegrationsPageComponent } from './integrations-page.component';
+import { DeliveryHealthPageComponent } from './delivery-health-page.component';
 import { authGuard } from './auth.guard';
 import { authInterceptor } from './auth.interceptor';
-bootstrapApplication(AppComponent,{providers:[
+bootstrapApplication(AppComponent, { providers: [
   provideHttpClient(withInterceptors([authInterceptor])),
   provideRouter([
-    {path:'login',component:LoginComponent},
-    {path:'register',component:RegisterComponent},
-    {path:'workspace',component:WorkspaceComponent,canActivate:[authGuard],children:[
-      {path:'',component:WorkspacePageComponent,data:{page:'overview'}},
-      {path:'projects',component:ProjectsPageComponent},
-      {path:'health',component:WorkspacePageComponent,data:{page:'health'}},
-      {path:'capacity',component:WorkspacePageComponent,data:{page:'capacity'}},
-      {path:'team',component:WorkspacePageComponent,data:{page:'team'}},
-      {path:'integrations',component:IntegrationsPageComponent},
-      {path:'reports',component:WorkspacePageComponent,data:{page:'reports'}},
-      {path:'organization',component:WorkspacePageComponent,data:{page:'organization'}}
-    ]},
-    {path:'',pathMatch:'full',redirectTo:'workspace'},
-    {path:'**',redirectTo:'workspace'}
+    { path: 'login', component: LoginComponent },
+    { path: 'register', component: RegisterComponent },
+    { path: 'workspace', component: WorkspaceComponent, canActivate: [authGuard], children: [
+      { path: '', component: WorkspacePageComponent, data: { page: 'overview' } },
+      { path: 'projects', component: ProjectsPageComponent },
+      { path: 'health', component: DeliveryHealthPageComponent },
+      { path: 'capacity', component: WorkspacePageComponent, data: { page: 'capacity' } },
+      { path: 'team', component: WorkspacePageComponent, data: { page: 'team' } },
+      { path: 'integrations', component: IntegrationsPageComponent },
+      { path: 'reports', component: WorkspacePageComponent, data: { page: 'reports' } },
+      { path: 'organization', component: WorkspacePageComponent, data: { page: 'organization' } }
+    ] },
+    { path: '', pathMatch: 'full', redirectTo: 'workspace' },
+    { path: '**', redirectTo: 'workspace' }
   ])
-]}).catch(console.error);
+] }).catch(console.error);

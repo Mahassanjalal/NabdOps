@@ -1,0 +1,11 @@
+import { Injectable, inject } from '@angular/core';
+import { HttpClient } from '@angular/common/http';
+@Injectable({ providedIn: 'root' })
+export class DeliveryHealthService {
+  private http = inject(HttpClient);
+  overview(orgId: string) { return this.http.get<any>(`/api/organizations/${orgId}/delivery-health`); }
+  createEscalation(orgId: string, body: any) { return this.http.post<any>(`/api/organizations/${orgId}/delivery-health/escalations`, body); }
+  updateEscalation(orgId: string, id: string, body: any) { return this.http.patch<any>(`/api/organizations/${orgId}/delivery-health/escalations/${id}`, body); }
+  addDependency(orgId: string, body: any) { return this.http.post<any>(`/api/organizations/${orgId}/delivery-health/dependencies`, body); }
+  removeDependency(orgId: string, id: string) { return this.http.delete<any>(`/api/organizations/${orgId}/delivery-health/dependencies/${id}`); }
+}

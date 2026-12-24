@@ -145,9 +145,21 @@ model Milestone {
   @@index([projectId, dueDate])
 }
 
-enum IntegrationProvider {\n  JIRA_CLOUD\n  AZURE_DEVOPS\n}
-enum IntegrationConnectionStatus {\n  PENDING\n  CONNECTED\n  ERROR\n  DISCONNECTED\n}
-enum IntegrationSyncStatus {\n  RUNNING\n  SUCCEEDED\n  FAILED\n}
+enum IntegrationProvider {
+  JIRA_CLOUD
+  AZURE_DEVOPS
+}
+enum IntegrationConnectionStatus {
+  PENDING
+  CONNECTED
+  ERROR
+  DISCONNECTED
+}
+enum IntegrationSyncStatus {
+  RUNNING
+  SUCCEEDED
+  FAILED
+}
 model IntegrationConnection {
  id String @id @default(cuid())
  organizationId String
@@ -206,4 +218,33 @@ model IntegrationSyncRun {
  errorMessage String?
  connection IntegrationConnection @relation(fields:[connectionId],references:[id],onDelete:Cascade)
  @@index([connectionId,startedAt])
+}
+
+model PortfolioEscalation {
+  id String @id @default(cuid())
+  organizationId String
+  projectId String
+  projectName String
+  title String
+  description String?
+  severity String @default("MEDIUM")
+  status String @default("OPEN")
+  createdById String
+  assignedTo String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  resolvedAt DateTime?
+  @@index([organizationId, status])
+  @@index([projectId, createdAt])
+}
+
+model ProjectDependency {
+  id String @id @default(cuid())
+  organizationId String
+  predecessorProjectId String
+  successorProjectId String
+  description String?
+  createdAt DateTime @default(now())
+  @@unique([organizationId, predecessorProjectId, successorProjectId])
+  @@index([organizationId])
 }
