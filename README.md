@@ -31,6 +31,12 @@ The `screenshots/` folder contains captures of the running application.
 - Projects: ![Projects](screenshots/projects-new.png)
 - Reports: ![Reports](screenshots/reports-new.png)
 
+### Delivery intelligence
+- Capacity what-if and workload balancing: ![Capacity what-if](screenshots/capacity-what-if.png)
+- Status drafts and stakeholder links: ![Reports communication](screenshots/reports-communication.png)
+- Read-only stakeholder report: ![Shared report](screenshots/shared-report.png)
+- Dashboard in dark mode: ![Dashboard dark](screenshots/dashboard-dark.png)
+
 ### Core screens
 - Overview: ![Overview](screenshots/03-overview.png)
 - Projects: ![Projects](screenshots/04-projects.png)
