@@ -29,7 +29,9 @@ export class ProjectsService {
     await this.membership(orgId,user.id,true);
     const exists=await this.db.project.findFirst({where:{id,organizationId:orgId}});
     if(!exists)throw new NotFoundException('Project not found');
-    if(dto.startDate&&dto.targetDate&&new Date(dto.targetDate)<new Date(dto.startDate))throw new BadRequestException('Target date cannot be before the start date');
+    const start=dto.startDate?new Date(dto.startDate):exists.startDate;
+    const target=dto.targetDate?new Date(dto.targetDate):exists.targetDate;
+    if(start&&target&&target<start)throw new BadRequestException('Target date cannot be before the start date');
     return this.db.project.update({where:{id},data:{...dto,startDate:dto.startDate?new Date(dto.startDate):undefined,targetDate:dto.targetDate?new Date(dto.targetDate):undefined}});
   }
   async archive(orgId:string,id:string,user:any){
@@ -48,6 +50,11 @@ export class ProjectsService {
     await this.membership(orgId,user.id,true);
     const m=await this.db.milestone.findFirst({where:{id:mid,projectId:id,project:{organizationId:orgId}}});
     if(!m)throw new NotFoundException('Milestone not found');
-    return this.db.milestone.update({where:{id:mid},data:{...dto,dueDate:dto.dueDate?new Date(dto.dueDate):undefined}});
+    const updated=await this.db.milestone.update({where:{id:mid},data:{...dto,dueDate:dto.dueDate?new Date(dto.dueDate):undefined}});
+    const counts=await this.db.milestone.groupBy({by:['status'],where:{projectId:id},_count:{_all:true}});
+    const total=counts.reduce((n,x)=>n+x._count._all,0);
+    const completed=counts.find(x=>x.status==='COMPLETED')?._count._all||0;
+    await this.db.project.update({where:{id},data:{progress:total?Math.round(completed/total*100):0}});
+    return updated;
   }
 }

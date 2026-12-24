@@ -12,10 +12,10 @@ export class ProjectsPageComponent implements OnInit {
  load(id:string){this.loading.set(true);this.api.list(id).subscribe({next:r=>{this.projects.set(r);this.loading.set(false);},error:e=>{this.error.set(e.error?.message||'Unable to load projects');this.loading.set(false);}});}
  filtered(){return this.projects().filter(p=>(this.statusFilter==='ALL'||p.status===this.statusFilter)&&(p.name+' '+p.key+' '+(p.owner?.displayName||'')).toLowerCase().includes(this.search.toLowerCase()));}
  openCreate(){this.form={name:'',description:'',priority:'MEDIUM',status:'PLANNING',startDate:'',targetDate:''};this.selected.set(null);this.modal.set(true);}
- create(){const org=this.orgs.active();if(org)this.api.create(org.id,this.form).subscribe({next:()=>{this.modal.set(false);this.load(org.id);},error:e=>this.error.set(e.error?.message||'Could not create project')});}
+ create(){const org=this.orgs.active();if(org)this.api.create(org.id,{...this.form,startDate:this.form.startDate||undefined,targetDate:this.form.targetDate||undefined}).subscribe({next:()=>{this.modal.set(false);this.load(org.id);},error:e=>this.error.set(e.error?.message||'Could not create project')});}
  openProject(p:any){const org=this.orgs.active();if(org)this.api.get(org.id,p.id).subscribe(x=>this.selected.set(x));}
  closeDetail(){this.selected.set(null);}
- addMilestone(){const org=this.orgs.active(),p=this.selected();if(org&&p&&this.milestoneForm.name)this.api.addMilestone(org.id,p.id,this.milestoneForm).subscribe(()=>{this.milestoneForm={name:'',description:'',dueDate:''};this.openProject(p);this.load(org.id);});}
+ addMilestone(){const org=this.orgs.active(),p=this.selected();if(org&&p&&this.milestoneForm.name)this.api.addMilestone(org.id,p.id,{...this.milestoneForm,dueDate:this.milestoneForm.dueDate||undefined}).subscribe(()=>{this.milestoneForm={name:'',description:'',dueDate:''};this.openProject(p);this.load(org.id);});}
  milestoneStatus(p:any,m:any,status:string){const org=this.orgs.active();if(org)this.api.updateMilestone(org.id,p.id,m.id,{status}).subscribe(()=>this.openProject(p));}
  updateStatus(p:any,status:string){const org=this.orgs.active();if(org)this.api.update(org.id,p.id,{status}).subscribe(()=>this.load(org.id));}
  archive(p:any){const org=this.orgs.active();if(org&&confirm('Archive '+p.name+'?'))this.api.archive(org.id,p.id).subscribe(()=>{this.selected.set(null);this.load(org.id);});}

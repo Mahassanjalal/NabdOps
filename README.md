@@ -8,6 +8,7 @@
 - Organization-scoped roles: OWNER, ADMIN, MANAGER, ANALYST, MEMBER.
 - Member directory, role management, invitation tokens, and audit events.
 - Workspace overview with portfolio health, delivery signals, activity, and attention items.
+- Organization-scoped project portfolio with CRUD, status and priority, ownership, target dates, milestones, and automatic progress roll-up.
 - Dedicated Projects, Delivery Health, Team Capacity, Integrations, Reports, Team & Access, and Organization screens.
 - Angular 20 + Tailwind CSS frontend; NestJS 11 + Prisma + PostgreSQL API.
 
