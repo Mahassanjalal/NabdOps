@@ -139,7 +139,7 @@ export class TeamCapacityService {
     await this.audit(orgId, user.id, 'capacity.allocation.deleted', 'capacity_allocation', id);
     return { success: true };
   }
-  private audit(organizationId: string, actorId: string, action: string, resource: string, resourceId: string, metadata: any) {
+  private audit(organizationId: string, actorId: string, action: string, resource: string, resourceId: string, metadata?: any) {
     return this.db.auditEvent.create({ data: { organizationId, actorId, action, resource, resourceId, metadata } });
   }
 }

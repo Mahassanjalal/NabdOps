@@ -1,0 +1,204 @@
+import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
+import { PrismaService } from './prisma.module';
+import { DeliveryHealthService } from './delivery-health.service';
+import { TeamCapacityService } from './team-capacity.service';
+import { CreateReportScheduleDto, CreateReportViewDto, UpdateReportScheduleDto, UpdateReportViewDto } from './reports.dto';
+
+@Injectable()
+export class ReportsService {
+  constructor(
+    private readonly db: PrismaService,
+    private readonly health: DeliveryHealthService,
+    private readonly capacity: TeamCapacityService
+  ) {}
+
+  private async access(orgId: string, userId: string, write = false) {
+    const member = await this.db.membership.findUnique({ where: { organizationId_userId: { organizationId: orgId, userId } } });
+    if (!member) throw new NotFoundException('Workspace not found');
+    if (write && !['OWNER', 'ADMIN', 'MANAGER'].includes(member.role)) throw new ForbiddenException('Only workspace owners, admins, and managers can change reports');
+    return member;
+  }
+
+  private audit(organizationId: string, actorId: string, action: string, resource: string, resourceId: string, metadata?: any) {
+    return this.db.auditEvent.create({ data: { organizationId, actorId, action, resource, resourceId, metadata } });
+  }
+
+  private nextRun(frequency: string, from = new Date()) {
+    const next = new Date(from);
+    if (frequency === 'DAILY') next.setUTCDate(next.getUTCDate() + 1);
+    else if (frequency === 'MONTHLY') next.setUTCMonth(next.getUTCMonth() + 1);
+    else next.setUTCDate(next.getUTCDate() + 7);
+    return next;
+  }
+
+  private buildRisks(health: any, capacity: any) {
+    const risks: any[] = [];
+    for (const project of health.projects) {
+      if (project.health === 'OFF_TRACK') risks.push({ type: 'PROJECT', severity: 'HIGH', title: `${project.name} is off track`, detail: `Confidence ${project.healthScore}% · ${project.blockerCount} blockers · ${project.overdueCount} overdue`, projectId: project.id });
+      else if (project.health === 'AT_RISK') risks.push({ type: 'PROJECT', severity: 'MEDIUM', title: `${project.name} is at risk`, detail: `Confidence ${project.healthScore}% · ${project.blockerCount} blockers · ${project.overdueCount} overdue`, projectId: project.id });
+    }
+    for (const member of capacity.members.filter((m: any) => m.isActive && m.currentWeek.overallocated)) {
+      risks.push({ type: 'CAPACITY', severity: member.currentWeek.utilization >= 120 ? 'HIGH' : 'MEDIUM', title: `${member.displayName} is over capacity`, detail: `${member.currentWeek.allocatedHours}h allocated against ${member.currentWeek.capacityHours}h (${member.currentWeek.utilization}%)` });
+    }
+    for (const escalation of health.escalations.slice(0, 10)) {
+      risks.push({ type: 'ESCALATION', severity: escalation.severity, title: escalation.title, detail: `${escalation.projectName} · ${escalation.status.replace('_', ' ')}` });
+    }
+    const rank: Record<string, number> = { CRITICAL: 0, HIGH: 1, MEDIUM: 2, LOW: 3 };
+    return risks.sort((a, b) => (rank[a.severity] ?? 9) - (rank[b.severity] ?? 9));
+  }
+
+  async executive(orgId: string, user: any) {
+    await this.access(orgId, user.id);
+    const [health, capacity] = await Promise.all([
+      this.health.overview(orgId, user),
+      this.capacity.overview(orgId, user, undefined, '4')
+    ]);
+    const projects = health.projects.map((p: any) => ({
+      id: p.id, name: p.name, key: p.key, status: p.status, priority: p.priority, progress: p.progress,
+      owner: p.owner?.displayName || 'Unassigned owner', startDate: p.startDate, targetDate: p.targetDate,
+      health: p.health, healthScore: p.healthScore, workItemCount: p.workItemCount, openCount: p.openCount,
+      blockerCount: p.blockerCount, overdueCount: p.overdueCount,
+      milestoneCount: p.milestones?.length || 0,
+      completedMilestones: p.milestones?.filter((m: any) => m.status === 'COMPLETED').length || 0
+    }));
+    const portfolio = {
+      projectCount: projects.length,
+      activeProjects: health.projects.filter((p: any) => ['ACTIVE', 'PLANNING'].includes(p.status)).length,
+      atRiskProjects: health.projects.filter((p: any) => ['AT_RISK', 'BLOCKED'].includes(p.status)).length,
+      completedProjects: health.projects.filter((p: any) => p.status === 'COMPLETED').length,
+      averageProgress: projects.length ? Math.round(projects.reduce((sum: number, p: any) => sum + (p.progress || 0), 0) / projects.length) : 0,
+      onTrack: health.summary.onTrack, atRisk: health.summary.atRisk, offTrack: health.summary.offTrack, noData: health.summary.projectsWithoutData
+    };
+    const overallocated = capacity.members
+      .filter((m: any) => m.isActive && m.currentWeek.overallocated)
+      .map((m: any) => ({ membershipId: m.membershipId, displayName: m.displayName, utilization: m.currentWeek.utilization, allocatedHours: m.currentWeek.allocatedHours, capacityHours: m.currentWeek.capacityHours }));
+    return {
+      generatedAt: new Date().toISOString(),
+      portfolio,
+      projects,
+      delivery: health.summary,
+      blockers: health.blockers.slice(0, 10),
+      overdueItems: health.overdueItems.slice(0, 10),
+      capacity: { summary: capacity.summary, weeks: capacity.weeks, overallocated },
+      members: capacity.members.filter((m: any) => m.isActive).map((m: any) => ({
+        membershipId: m.membershipId, displayName: m.displayName, email: m.email, role: m.role, title: m.title,
+        skills: m.skills, weeklyCapacityHours: m.weeklyCapacityHours, profileConfigured: m.profileConfigured,
+        allocatedHours: m.currentWeek.allocatedHours, utilization: m.currentWeek.utilization, overallocated: m.currentWeek.overallocated
+      })),
+      escalations: health.escalations.slice(0, 10),
+      connections: health.connections,
+      risks: this.buildRisks(health, capacity).slice(0, 15)
+    };
+  }
+
+  private csvCell(value: any) {
+    if (value === null || value === undefined) return '';
+    const text = value instanceof Date ? value.toISOString() : String(value);
+    return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+  }
+
+  private csv(rows: any[][]) {
+    return rows.map(row => row.map(cell => this.csvCell(cell)).join(',')).join('\r\n');
+  }
+
+  async export(orgId: string, user: any, typeValue?: string) {
+    await this.access(orgId, user.id);
+    const type = ['portfolio', 'blockers', 'overdue', 'capacity', 'risks'].includes((typeValue || '').toLowerCase()) ? (typeValue || '').toLowerCase() : 'portfolio';
+    const health = await this.health.overview(orgId, user);
+    let rows: any[][] = [];
+    if (type === 'portfolio') {
+      rows.push(['Project key', 'Project', 'Status', 'Priority', 'Owner', 'Progress %', 'Confidence', 'Health', 'Work items', 'Open', 'Blockers', 'Overdue', 'Milestones', 'Completed milestones', 'Target date']);
+      for (const p of health.projects) rows.push([p.key, p.name, p.status, p.priority, p.owner?.displayName, p.progress, p.healthScore, p.health, p.workItemCount, p.openCount, p.blockerCount, p.overdueCount, p.milestones?.length || 0, p.milestones?.filter((m: any) => m.status === 'COMPLETED').length || 0, p.targetDate]);
+    } else if (type === 'blockers') {
+      rows.push(['Project key', 'External ID', 'Title', 'Status', 'Assignee', 'Due date', 'Age days', 'URL']);
+      for (const b of health.blockers) rows.push([b.projectKey, b.externalId, b.title, b.status, b.assigneeName, b.dueDate, b.ageDays, b.externalUrl]);
+    } else if (type === 'overdue') {
+      rows.push(['Project key', 'External ID', 'Title', 'Status', 'Assignee', 'Due date', 'Age days', 'URL']);
+      for (const b of health.overdueItems) rows.push([b.projectKey, b.externalId, b.title, b.status, b.assigneeName, b.dueDate, b.ageDays, b.externalUrl]);
+    } else if (type === 'capacity') {
+      const capacity = await this.capacity.overview(orgId, user, undefined, '4');
+      rows.push(['Member', 'Email', 'Role', 'Title', 'Weekly capacity hours', 'Allocated hours', 'Utilisation %', 'Overallocated']);
+      for (const m of capacity.members.filter((x: any) => x.isActive)) rows.push([m.displayName, m.email, m.role, m.title, m.weeklyCapacityHours, m.currentWeek.allocatedHours, m.currentWeek.utilization, m.currentWeek.overallocated ? 'Yes' : 'No']);
+    } else {
+      const capacity = await this.capacity.overview(orgId, user, undefined, '4');
+      rows.push(['Severity', 'Type', 'Title', 'Detail']);
+      for (const r of this.buildRisks(health, capacity)) rows.push([r.severity, r.type, r.title, r.detail]);
+    }
+    const stamp = new Date().toISOString().slice(0, 10);
+    return { filename: `nabdops-${type}-${stamp}.csv`, mimeType: 'text/csv; charset=utf-8', content: this.csv(rows) };
+  }
+
+  async views(orgId: string, user: any) {
+    await this.access(orgId, user.id);
+    return this.db.savedReportView.findMany({ where: { organizationId: orgId }, orderBy: { updatedAt: 'desc' } });
+  }
+
+  async createView(orgId: string, user: any, dto: CreateReportViewDto) {
+    await this.access(orgId, user.id, true);
+    const name = dto.name.trim().slice(0, 80);
+    const existing = await this.db.savedReportView.findUnique({ where: { organizationId_name: { organizationId: orgId, name } } });
+    if (existing) throw new BadRequestException('A saved view with this name already exists');
+    const row = await this.db.savedReportView.create({ data: { organizationId: orgId, name, reportType: dto.reportType, filters: (dto.filters || {}) as Prisma.InputJsonValue, isShared: dto.isShared ?? true, createdById: user.id } });
+    await this.audit(orgId, user.id, 'report.view.created', 'saved_report_view', row.id, { reportType: row.reportType, name });
+    return row;
+  }
+
+  async updateView(orgId: string, user: any, id: string, dto: UpdateReportViewDto) {
+    await this.access(orgId, user.id, true);
+    const row = await this.db.savedReportView.findFirst({ where: { id, organizationId: orgId } });
+    if (!row) throw new NotFoundException('Saved view not found');
+    const name = dto.name?.trim().slice(0, 80) ?? row.name;
+    if (name !== row.name) {
+      const clash = await this.db.savedReportView.findUnique({ where: { organizationId_name: { organizationId: orgId, name } } });
+      if (clash) throw new BadRequestException('A saved view with this name already exists');
+    }
+    const updated = await this.db.savedReportView.update({ where: { id }, data: { name, reportType: dto.reportType ?? row.reportType, filters: dto.filters === undefined ? undefined : (dto.filters as Prisma.InputJsonValue), isShared: dto.isShared ?? row.isShared } });
+    await this.audit(orgId, user.id, 'report.view.updated', 'saved_report_view', id, { reportType: updated.reportType, name });
+    return updated;
+  }
+
+  async removeView(orgId: string, user: any, id: string) {
+    await this.access(orgId, user.id, true);
+    const row = await this.db.savedReportView.findFirst({ where: { id, organizationId: orgId } });
+    if (!row) throw new NotFoundException('Saved view not found');
+    await this.db.savedReportView.delete({ where: { id } });
+    await this.audit(orgId, user.id, 'report.view.deleted', 'saved_report_view', id, { name: row.name });
+    return { success: true };
+  }
+
+  async schedules(orgId: string, user: any) {
+    await this.access(orgId, user.id);
+    return this.db.reportSchedule.findMany({ where: { organizationId: orgId }, orderBy: { createdAt: 'desc' } });
+  }
+
+  async createSchedule(orgId: string, user: any, dto: CreateReportScheduleDto) {
+    await this.access(orgId, user.id, true);
+    const recipients = [...new Set<string>(dto.recipients.map(x => x.trim().toLowerCase()))].filter(Boolean);
+    const row = await this.db.reportSchedule.create({ data: { organizationId: orgId, name: dto.name.trim().slice(0, 120), reportType: dto.reportType, frequency: dto.frequency, recipients, filters: (dto.filters || {}) as Prisma.InputJsonValue, enabled: dto.enabled ?? true, nextRunAt: this.nextRun(dto.frequency), createdById: user.id } });
+    await this.audit(orgId, user.id, 'report.schedule.created', 'report_schedule', row.id, { reportType: row.reportType, frequency: row.frequency });
+    return row;
+  }
+
+  async updateSchedule(orgId: string, user: any, id: string, dto: UpdateReportScheduleDto) {
+    await this.access(orgId, user.id, true);
+    const row = await this.db.reportSchedule.findFirst({ where: { id, organizationId: orgId } });
+    if (!row) throw new NotFoundException('Report schedule not found');
+    const frequency = dto.frequency ?? row.frequency;
+    const recipients = dto.recipients === undefined ? row.recipients : [...new Set<string>(dto.recipients.map(x => x.trim().toLowerCase()))].filter(Boolean);
+    const enabled = dto.enabled ?? row.enabled;
+    const nextRunAt = dto.frequency && dto.frequency !== row.frequency || (!row.enabled && enabled) ? this.nextRun(frequency) : row.nextRunAt;
+    const updated = await this.db.reportSchedule.update({ where: { id }, data: { name: dto.name?.trim().slice(0, 120) ?? row.name, reportType: dto.reportType ?? row.reportType, frequency, recipients, filters: dto.filters === undefined ? undefined : (dto.filters as Prisma.InputJsonValue), enabled, nextRunAt } });
+    await this.audit(orgId, user.id, 'report.schedule.updated', 'report_schedule', id, { frequency, enabled });
+    return updated;
+  }
+
+  async removeSchedule(orgId: string, user: any, id: string) {
+    await this.access(orgId, user.id, true);
+    const row = await this.db.reportSchedule.findFirst({ where: { id, organizationId: orgId } });
+    if (!row) throw new NotFoundException('Report schedule not found');
+    await this.db.reportSchedule.delete({ where: { id } });
+    await this.audit(orgId, user.id, 'report.schedule.deleted', 'report_schedule', id, { name: row.name });
+    return { success: true };
+  }
+}
