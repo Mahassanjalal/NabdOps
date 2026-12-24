@@ -1,7 +1,7 @@
-import { Body, Controller, Delete, Get, Param, Patch, Post, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Patch, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
 import { OrganizationsService } from './organizations.service';
-import { CreateOrganizationDto, InviteMemberDto, UpdateMemberDto } from './organizations.dto';
+import { CreateOrganizationDto, InviteMemberDto, UpdateMemberDto, UpdateSsoDto } from './organizations.dto';
 @Controller('organizations') @UseGuards(AuthGuard('jwt'))
 export class OrganizationsController {
   constructor(private service:OrganizationsService) {}
@@ -13,4 +13,8 @@ export class OrganizationsController {
   @Post('invitations/:token/accept') accept(@Req() r:any,@Param('token') token:string){return this.service.acceptInvite(r.user,token);}
   @Patch(':id/members/:membershipId') updateMember(@Req() r:any,@Param('id') id:string,@Param('membershipId') mid:string,@Body() d:UpdateMemberDto){return this.service.updateMember(r.user,id,mid,d);}
   @Delete(':id/members/:membershipId') removeMember(@Req() r:any,@Param('id') id:string,@Param('membershipId') mid:string){return this.service.removeMember(r.user,id,mid);}
+  @Get(':id/audit-events') auditEvents(@Req() r:any,@Param('id') id:string,@Query('format') format?:string,@Query('from') from?:string,@Query('to') to?:string,@Query('action') action?:string){return this.service.auditEvents(r.user,id,{format,from,to,action});}
+  @Get(':id/sso') ssoConfig(@Req() r:any,@Param('id') id:string){return this.service.ssoConfig(r.user,id);}
+  @Put(':id/sso') updateSso(@Req() r:any,@Param('id') id:string,@Body() d:UpdateSsoDto){return this.service.updateSso(r.user,id,d);}
+  @Delete(':id/sso') disableSso(@Req() r:any,@Param('id') id:string){return this.service.disableSso(r.user,id);}
 }
