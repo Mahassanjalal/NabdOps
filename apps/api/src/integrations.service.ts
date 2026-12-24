@@ -1,4 +1,4 @@
-import { BadRequestException, ForbiddenException, Injectable, InternalServerErrorException, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, InternalServerErrorException, NotFoundException, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { createCipheriv, createDecipheriv, randomBytes } from 'crypto';
 import { IntegrationProvider } from '@prisma/client';
 import { PrismaService } from './prisma.module';
@@ -6,8 +6,26 @@ import { CreateIntegrationDto } from './integrations.dto';
 type Actor={id:string};
 type WorkItem={externalId:string;projectKey?:string;title:string;description?:string;workItemType?:string;status?:string;priority?:string;assigneeName?:string;assigneeEmail?:string;externalUrl:string;dueDate?:Date;sourceUpdatedAt?:Date};
 @Injectable()
-export class IntegrationsService {
+export class IntegrationsService implements OnModuleInit, OnModuleDestroy {
+ private timer: any;
  constructor(private db:PrismaService){}
+ onModuleInit() {
+   if (process.env.DISABLE_SCHEDULER === 'true') return;
+   this.timer = setInterval(() => { this.processScheduledSyncs().catch(() => {}); }, 300000);
+   this.timer.unref?.();
+ }
+ onModuleDestroy() { if (this.timer) clearInterval(this.timer); }
+ async processScheduledSyncs() {
+   const connections = await this.db.integrationConnection.findMany({ where: { status: 'CONNECTED' } });
+   for (const c of connections) {
+     const last = c.lastSyncAt ? new Date(c.lastSyncAt).getTime() : 0;
+     if (last && Date.now() - last < 3600000) continue;
+     const member = await this.db.membership.findFirst({ where: { organizationId: c.organizationId, role: { in: ['OWNER', 'ADMIN', 'MANAGER'] } }, orderBy: { joinedAt: 'asc' } });
+     if (!member) continue;
+     try { await this.sync(c.organizationId, c.id, { id: member.userId }); } catch { /* ignore scheduled sync failures */ }
+   }
+   return { processed: connections.length };
+ }
  private async access(orgId:string,userId:string,write=false){const m=await this.db.membership.findUnique({where:{organizationId_userId:{organizationId:orgId,userId}}});if(!m)throw new NotFoundException('Workspace not found');if(write&&!['OWNER','ADMIN','MANAGER'].includes(m.role))throw new ForbiddenException('Only workspace owners, admins, and managers can manage integrations');}
  private key(){const v=process.env.INTEGRATION_ENCRYPTION_KEY||'';if(!/^[a-fA-F0-9]{64}$/.test(v))throw new InternalServerErrorException('Set INTEGRATION_ENCRYPTION_KEY to 32 random bytes encoded as 64 hexadecimal characters');return Buffer.from(v,'hex');}
  private encrypt(v:string){const iv=randomBytes(12),c=createCipheriv('aes-256-gcm',this.key(),iv),data=Buffer.concat([c.update(v,'utf8'),c.final()]);return [iv.toString('hex'),c.getAuthTag().toString('hex'),data.toString('hex')].join('.');}

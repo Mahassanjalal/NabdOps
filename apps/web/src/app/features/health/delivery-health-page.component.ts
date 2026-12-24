@@ -8,18 +8,21 @@ import { I18nService } from '../../core/i18n/i18n.service';
 export class DeliveryHealthPageComponent implements OnInit {
   orgs = inject(OrganizationsService); api = inject(DeliveryHealthService); i18n = inject(I18nService);
   data = signal<any>(null); loading = signal(false); error = signal(''); notice = signal('');
+  anomalies = signal<any[]>([]);
   escalationOpen = signal(false); dependencyOpen = signal(false); saving = signal(false);
   escalation: any = { projectId: '', title: '', description: '', severity: 'HIGH', assignedTo: '' };
   dependency: any = { predecessorProjectId: '', successorProjectId: '', description: '' };
   private watch = effect(() => { const org = this.orgs.active(); if (org) this.load(org.id); });
   ngOnInit() { if (!this.orgs.active()) this.orgs.load(); }
-  load(id: string) { this.loading.set(true); this.api.overview(id).subscribe({ next: d => { this.data.set(d); this.loading.set(false); }, error: e => { this.error.set(e.error?.message || 'Unable to load delivery health'); this.loading.set(false); } }); }
+  load(id: string) { this.loading.set(true); this.api.overview(id).subscribe({ next: d => { this.data.set(d); this.loading.set(false); }, error: e => { this.error.set(e.error?.message || 'Unable to load delivery health'); this.loading.set(false); } }); this.api.anomalies(id).subscribe({ next: a => this.anomalies.set(a?.anomalies || []), error: () => this.anomalies.set([]) }); }
   get summary() { return this.data()?.summary || {}; }
   get projects() { return this.data()?.projects || []; }
   get blockers() { return this.data()?.blockers || []; }
   get overdue() { return this.data()?.overdueItems || []; }
   get escalations() { return this.data()?.escalations || []; }
   get dependencies() { return this.data()?.dependencies || []; }
+  get anomalyList() { return this.anomalies(); }
+  get dataFreshness() { return this.data()?.dataFreshness || null; }
   get projectOptions() { return this.projects.map((p: any) => ({ id: p.id, name: p.name })); }
   projectName(id: string) { return this.projects.find((p: any) => p.id === id)?.name || 'Project'; }
   createEscalation() { const org = this.orgs.active(); if (!org) return; this.saving.set(true); this.api.createEscalation(org.id, this.escalation).subscribe({ next: () => { this.saving.set(false); this.escalationOpen.set(false); this.escalation = { projectId: '', title: '', description: '', severity: 'HIGH', assignedTo: '' }; this.notice.set('Escalation created and audit logged.'); this.load(org.id); }, error: e => { this.saving.set(false); this.error.set(e.error?.message || 'Could not create escalation'); } }); }
