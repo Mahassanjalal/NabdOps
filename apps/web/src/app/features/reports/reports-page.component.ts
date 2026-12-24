@@ -9,6 +9,10 @@ export class ReportsPageComponent implements OnInit {
   orgs = inject(OrganizationsService); api = inject(ReportsService); i18n = inject(I18nService); Math = Math;
   data = signal<any>(null); loading = signal(false); error = signal(''); notice = signal('');
   views = signal<any[]>([]); schedules = signal<any[]>([]);
+  drafts = signal<any[]>([]); shares = signal<any[]>([]);
+  draftOpen = signal(false); generating = signal(false);
+  draftForm: any = { id: '', title: '', body: '', projectId: '', periodStart: '', periodEnd: '', status: 'DRAFT', evidence: [] };
+  shareForm: any = { label: '', reportType: 'PORTFOLIO', expiresInDays: 30 };
   section = signal('overview'); saving = signal(false); scheduleOpen = signal(false);
   search = ''; statusFilter = 'ALL'; healthFilter = 'ALL';
   viewForm: any = { name: '', reportType: 'PORTFOLIO', isShared: true };
@@ -34,7 +38,54 @@ export class ReportsPageComponent implements OnInit {
     this.api.executive(orgId).subscribe({ next: d => { this.data.set(d); this.loading.set(false); }, error: e => { this.error.set(e.error?.message || 'Unable to load reports'); this.loading.set(false); } });
     this.api.views(orgId).subscribe({ next: rows => this.views.set(rows), error: () => {} });
     this.api.schedules(orgId).subscribe({ next: rows => this.schedules.set(rows), error: () => {} });
+    this.api.statusDrafts(orgId).subscribe({ next: rows => this.drafts.set(rows || []), error: () => {} });
+    this.api.shares(orgId).subscribe({ next: rows => this.shares.set(rows || []), error: () => {} });
   }
+  private daysAgo(days: number) { const d = new Date(); d.setDate(d.getDate() - days); return d.toISOString().slice(0, 10); }
+  openDraft() {
+    this.draftForm = { id: '', title: '', body: '', projectId: '', periodStart: this.daysAgo(6), periodEnd: new Date().toISOString().slice(0, 10), status: 'DRAFT', evidence: [] };
+    this.draftOpen.set(true);
+  }
+  generateDraft() {
+    const org = this.orgs.active(); if (!org) return;
+    this.generating.set(true); this.error.set('');
+    const payload = { projectId: this.draftForm.projectId || undefined, periodStart: this.draftForm.periodStart, periodEnd: this.draftForm.periodEnd };
+    this.api.generateStatusDraft(org.id, payload).subscribe({ next: draft => { this.draftForm = { ...draft, id: '' }; this.generating.set(false); this.notice.set('Draft generated from live evidence. Review it, then save it.'); }, error: e => { this.generating.set(false); this.error.set(e.error?.message || 'Could not generate the status draft'); } });
+  }
+  saveDraft(status: string) {
+    const org = this.orgs.active(); if (!org) return;
+    if (!this.draftForm.title.trim() || !this.draftForm.body.trim()) { this.error.set('Add a title and body before you save the draft.'); return; }
+    this.saving.set(true); this.error.set('');
+    const payload = { title: this.draftForm.title, body: this.draftForm.body, projectId: this.draftForm.projectId || undefined, periodStart: this.draftForm.periodStart, periodEnd: this.draftForm.periodEnd, evidence: this.draftForm.evidence || [], status };
+    const request = this.draftForm.id ? this.api.updateStatusDraft(org.id, this.draftForm.id, payload) : this.api.createStatusDraft(org.id, payload);
+    request.subscribe({ next: () => { this.saving.set(false); this.draftOpen.set(false); this.notice.set(status === 'APPROVED' ? 'Status draft approved and saved.' : 'Status draft saved.'); this.api.statusDrafts(org.id).subscribe(rows => this.drafts.set(rows || [])); }, error: e => { this.saving.set(false); this.error.set(e.error?.message || 'Could not save the status draft'); } });
+  }
+  editDraft(row: any) {
+    this.draftForm = { id: row.id, title: row.title, body: row.body, projectId: row.projectId || '', periodStart: new Date(row.periodStart).toISOString().slice(0, 10), periodEnd: new Date(row.periodEnd).toISOString().slice(0, 10), status: row.status, evidence: row.evidence || [] };
+    this.draftOpen.set(true);
+  }
+  approveDraft(row: any) {
+    const org = this.orgs.active(); if (!org) return;
+    this.api.updateStatusDraft(org.id, row.id, { status: 'APPROVED' }).subscribe({ next: () => { this.notice.set('Status draft approved.'); this.api.statusDrafts(org.id).subscribe(rows => this.drafts.set(rows || [])); }, error: e => this.error.set(e.error?.message || 'Could not approve the draft') });
+  }
+  removeDraft(row: any) {
+    const org = this.orgs.active(); if (!org || !confirm('Delete this status draft?')) return;
+    this.api.removeStatusDraft(org.id, row.id).subscribe({ next: () => { this.notice.set('Status draft deleted.'); this.api.statusDrafts(org.id).subscribe(rows => this.drafts.set(rows || [])); }, error: e => this.error.set(e.error?.message || 'Could not delete the draft') });
+  }
+  copyText(text: string) {
+    if (typeof navigator !== 'undefined' && navigator.clipboard) navigator.clipboard.writeText(text).then(() => this.notice.set('Copied to the clipboard.'), () => this.error.set('Could not copy. Select the text and copy it manually.'));
+  }
+  createShare() {
+    const org = this.orgs.active(); if (!org || !this.shareForm.label.trim()) { this.error.set('Add a label for the share link.'); return; }
+    this.saving.set(true); this.error.set('');
+    this.api.createShare(org.id, { ...this.shareForm, label: this.shareForm.label.trim() }).subscribe({ next: () => { this.saving.set(false); this.shareForm.label = ''; this.notice.set('Share link created. Copy it and send it to the stakeholder.'); this.api.shares(org.id).subscribe(rows => this.shares.set(rows || [])); }, error: e => { this.saving.set(false); this.error.set(e.error?.message || 'Could not create the share link'); } });
+  }
+  revokeShare(row: any) {
+    const org = this.orgs.active(); if (!org || !confirm('Revoke this share link? Anyone with the link will lose access.')) return;
+    this.api.revokeShare(org.id, row.id).subscribe({ next: () => { this.notice.set('Share link revoked.'); this.api.shares(org.id).subscribe(rows => this.shares.set(rows || [])); }, error: e => this.error.set(e.error?.message || 'Could not revoke the share link') });
+  }
+  shareUrl(token: string) { return typeof window === 'undefined' ? `/share/${token}` : `${window.location.origin}/share/${token}`; }
+  shareActive(row: any) { return !row.revokedAt && new Date(row.expiresAt).getTime() > Date.now(); }
   get summary() { return this.data()?.portfolio || {}; }
   get delivery() { return this.data()?.delivery || {}; }
   get capacity() { return this.data()?.capacity?.summary || {}; }

@@ -15,6 +15,7 @@ import { ReportsPageComponent } from './app/features/reports/reports-page.compon
 import { AssistantPageComponent } from './app/features/assistant/assistant-page.component';
 import { SsoCallbackComponent } from './app/features/auth/sso-callback.component';
 import { AcceptInviteComponent } from './app/features/auth/accept-invite.component';
+import { SharedReportComponent } from './app/features/share/shared-report.component';
 import { authGuard } from './app/core/auth/auth.guard';
 import { authInterceptor } from './app/core/auth/auth.interceptor';
 bootstrapApplication(AppComponent, { providers: [
@@ -25,6 +26,7 @@ bootstrapApplication(AppComponent, { providers: [
     { path: 'register', component: RegisterComponent },
     { path: 'sso/callback', component: SsoCallbackComponent },
     { path: 'invite/:token', component: AcceptInviteComponent },
+    { path: 'share/:token', component: SharedReportComponent },
     { path: 'workspace', component: WorkspaceComponent, canActivate: [authGuard], children: [
       { path: '', component: WorkspacePageComponent, data: { page: 'overview' } },
       { path: 'projects', component: ProjectsPageComponent },

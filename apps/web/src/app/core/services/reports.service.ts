@@ -16,4 +16,13 @@ export class ReportsService {
   updateSchedule(orgId: string, id: string, payload: any) { return this.http.patch<any>(`/api/organizations/${orgId}/reports/schedules/${id}`, payload); }
   removeSchedule(orgId: string, id: string) { return this.http.delete<any>(`/api/organizations/${orgId}/reports/schedules/${id}`); }
   runSchedule(orgId: string, id: string) { return this.http.post<any>(`/api/organizations/${orgId}/reports/schedules/${id}/run`, {}); }
+  generateStatusDraft(orgId: string, payload: any) { return this.http.post<any>(`/api/organizations/${orgId}/reports/status-drafts/generate`, payload); }
+  statusDrafts(orgId: string) { return this.http.get<any[]>(`/api/organizations/${orgId}/reports/status-drafts`); }
+  createStatusDraft(orgId: string, payload: any) { return this.http.post<any>(`/api/organizations/${orgId}/reports/status-drafts`, payload); }
+  updateStatusDraft(orgId: string, id: string, payload: any) { return this.http.patch<any>(`/api/organizations/${orgId}/reports/status-drafts/${id}`, payload); }
+  removeStatusDraft(orgId: string, id: string) { return this.http.delete<any>(`/api/organizations/${orgId}/reports/status-drafts/${id}`); }
+  shares(orgId: string) { return this.http.get<any[]>(`/api/organizations/${orgId}/reports/shares`); }
+  createShare(orgId: string, payload: any) { return this.http.post<any>(`/api/organizations/${orgId}/reports/shares`, payload); }
+  revokeShare(orgId: string, id: string) { return this.http.delete<any>(`/api/organizations/${orgId}/reports/shares/${id}`); }
+  publicShare(token: string) { return this.http.get<any>(`/api/share/${token}`); }
 }
