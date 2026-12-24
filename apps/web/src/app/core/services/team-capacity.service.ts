@@ -35,4 +35,10 @@ export class TeamCapacityService {
   removePto(orgId: string, id: string) {
     return this.http.delete<any>(`/api/organizations/${orgId}/capacity/pto/${id}`);
   }
+  whatIf(orgId: string, payload: any) {
+    return this.http.post<any>(`/api/organizations/${orgId}/capacity/what-if`, payload);
+  }
+  balancing(orgId: string) {
+    return this.http.get<any>(`/api/organizations/${orgId}/capacity/balancing`);
+  }
 }

@@ -1,4 +1,5 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import { randomBytes } from 'crypto';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from './prisma.module';
 import { DeliveryHealthService } from './delivery-health.service';
@@ -273,5 +274,189 @@ export class ReportsService implements OnModuleInit, OnModuleDestroy {
     await this.db.reportSchedule.delete({ where: { id } });
     await this.audit(orgId, user.id, 'report.schedule.deleted', 'report_schedule', id, { name: row.name });
     return { success: true };
+  }
+
+  private period(body: any) {
+    const end = body?.periodEnd && !Number.isNaN(Date.parse(body.periodEnd)) ? new Date(body.periodEnd) : new Date();
+    const start = body?.periodStart && !Number.isNaN(Date.parse(body.periodStart)) ? new Date(body.periodStart) : new Date(end.getTime() - 6 * 86400000);
+    if (start > end) throw new BadRequestException('The period end must be after the period start');
+    return { start, end };
+  }
+
+  async generateStatusDraft(orgId: string, user: any, body: any) {
+    const member = await this.access(orgId, user.id);
+    const { start, end } = this.period(body);
+    const [exec, org] = await Promise.all([this.executive(orgId, user), this.db.organization.findUnique({ where: { id: orgId }, select: { name: true } })]);
+    const projectId = body?.projectId || null;
+    const project = projectId ? exec.projects.find((row: any) => row.id === projectId) : null;
+    if (projectId && !project) throw new NotFoundException('Project not found in this workspace');
+    const from = start.toISOString().slice(0, 10);
+    const to = end.toISOString().slice(0, 10);
+    const evidence: any[] = [];
+    const lines: string[] = [];
+    lines.push(project ? `Delivery status — ${project.name}` : `Portfolio delivery status — ${org?.name || 'Workspace'}`);
+    lines.push(`Period: ${from} to ${to}`);
+    lines.push(`Prepared: ${new Date().toISOString().slice(0, 10)}`);
+    lines.push('');
+
+    if (project) {
+      lines.push('SUMMARY');
+      lines.push(`${project.name} (${project.key}) is ${String(project.health).replace('_', ' ').toLowerCase()} with a delivery score of ${project.healthScore === null ? 'not available' : project.healthScore + '%'}. Progress is ${project.progress}%. Owner: ${project.owner}.`);
+      lines.push('');
+      lines.push('DELIVERY SIGNALS');
+      lines.push(`- ${project.blockerCount} open blockers, ${project.overdueCount} overdue work items.`);
+      lines.push(`- ${project.completedMilestones} of ${project.milestoneCount} milestones completed.`);
+      lines.push(`- ${project.openCount} of ${project.workItemCount} linked work items are still open.`);
+      evidence.push({ type: 'project', ref: project.key, label: `${project.name} health ${project.healthScore === null ? 'not available' : project.healthScore + '%'}` });
+      const projectBlockers = exec.blockers.filter((row: any) => row.projectKey === project.key || (row.title && project.name && row.title.toLowerCase().includes(project.name.toLowerCase())));
+      for (const blocker of projectBlockers.slice(0, 5)) evidence.push({ type: 'work_item', ref: blocker.externalId, label: blocker.title, url: blocker.externalUrl });
+      lines.push('');
+      lines.push('RISKS');
+      const projectRisks = exec.risks.filter((risk: any) => risk.projectId === project.id);
+      if (projectRisks.length) for (const risk of projectRisks) lines.push(`- ${risk.title}. ${risk.detail}`);
+      else lines.push('- No project-specific risk signal this period.');
+      lines.push('');
+      lines.push('NEXT STEPS');
+      lines.push(project.blockerCount ? '- Resolve the oldest blockers first and confirm owners.' : '- Keep the current plan and confirm the next milestone date.');
+      lines.push(project.overdueCount ? '- Re-plan or close overdue work items with the delivery team.' : '- Review work in progress for early warning signs.');
+    } else {
+      lines.push('SUMMARY');
+      lines.push(`${exec.portfolio.projectCount} projects in the portfolio. ${exec.portfolio.onTrack} on track, ${exec.portfolio.atRisk} at risk and ${exec.portfolio.offTrack} off track. Average progress is ${exec.portfolio.averageProgress}%.`);
+      lines.push('');
+      lines.push('DELIVERY HEALTH');
+      lines.push(`- Delivery score: ${exec.delivery.averageConfidence === null ? 'not available' : exec.delivery.averageConfidence + '%'}.`);
+      lines.push(`- ${exec.delivery.openBlockers} open blockers, ${exec.delivery.ageingBlockers} ageing 5 days or more.`);
+      lines.push(`- ${exec.delivery.overdueItems} overdue work items and ${exec.delivery.openEscalations} open escalations.`);
+      evidence.push({ type: 'report', ref: 'portfolio', label: `Portfolio delivery score ${exec.delivery.averageConfidence === null ? 'not available' : exec.delivery.averageConfidence + '%'}` });
+      lines.push('');
+      lines.push('TOP RISKS');
+      if (exec.risks.length) for (const risk of exec.risks.slice(0, 5)) { lines.push(`- ${risk.title}. ${risk.detail}`); evidence.push({ type: 'risk', ref: risk.type, label: risk.title }); }
+      else lines.push('- No material delivery risks detected this period.');
+      lines.push('');
+      lines.push('TEAM CAPACITY');
+      lines.push(`- Utilisation this week is ${exec.capacity.summary.currentUtilization}% with ${exec.capacity.summary.currentAvailableHours}h available.`);
+      lines.push(`- ${exec.capacity.summary.overallocatedMembers} members are over capacity.`);
+      evidence.push({ type: 'capacity', ref: 'weekly', label: `Utilisation ${exec.capacity.summary.currentUtilization}%` });
+      lines.push('');
+      lines.push('NEXT STEPS');
+      lines.push(exec.delivery.openBlockers ? '- Clear the oldest blockers and confirm an owner for each one.' : '- Hold the current plan and watch capacity pressure.');
+      lines.push(exec.capacity.summary.overallocatedMembers ? '- Rebalance overallocated members before the next sprint.' : '- Keep allocations within current capacity.');
+      lines.push(exec.delivery.overdueItems ? '- Re-plan overdue work items with project owners.' : '- Confirm upcoming milestone dates.');
+    }
+
+    lines.push('');
+    lines.push('FOR REFRESHED STALE DATA');
+    for (const stale of exec.connections.filter((connection: any) => connection.stale).slice(0, 3)) lines.push(`- ${stale.name} last synced ${stale.lastSyncAt ? new Date(stale.lastSyncAt).toISOString().slice(0, 10) : 'never'}.`);
+    if (!exec.connections.some((connection: any) => connection.stale)) lines.push('- All connected sources are fresh within 24 hours.');
+    lines.push('');
+    lines.push('EVIDENCE');
+    for (const item of evidence.slice(0, 12)) lines.push(`- [${item.type}] ${item.label}${item.ref ? ' (' + item.ref + ')' : ''}`);
+
+    return {
+      generatedAt: new Date().toISOString(),
+      title: `${project ? project.name : org?.name || 'Portfolio'} delivery update · ${from} to ${to}`,
+      periodStart: start.toISOString(), periodEnd: end.toISOString(),
+      projectId, body: lines.join('\n'), evidence,
+      status: 'DRAFT', createdById: user.id, createdByName: member.userId
+    };
+  }
+
+  async statusDrafts(orgId: string, user: any) {
+    await this.access(orgId, user.id);
+    return this.db.statusDraft.findMany({ where: { organizationId: orgId }, orderBy: { createdAt: 'desc' }, take: 50, include: { createdBy: { select: { displayName: true } }, approvedBy: { select: { displayName: true } } } });
+  }
+
+  async createStatusDraft(orgId: string, user: any, body: any) {
+    await this.access(orgId, user.id, true);
+    if (!body?.title?.trim() || !body?.body?.trim()) throw new BadRequestException('A draft title and body are required');
+    const { start, end } = this.period(body);
+    const status = ['DRAFT', 'APPROVED', 'ARCHIVED'].includes(body.status) ? body.status : 'DRAFT';
+    const row = await this.db.statusDraft.create({ data: {
+      organizationId: orgId, projectId: body.projectId || null, periodStart: start, periodEnd: end,
+      title: body.title.trim().slice(0, 180), body: body.body.slice(0, 20000),
+      evidence: (body.evidence || []) as Prisma.InputJsonValue, status,
+      createdById: user.id, approvedById: status === 'APPROVED' ? user.id : null, approvedAt: status === 'APPROVED' ? new Date() : null
+    } });
+    await this.audit(orgId, user.id, 'report.statusDraft.created', 'status_draft', row.id, { projectId: row.projectId, status });
+    return row;
+  }
+
+  async updateStatusDraft(orgId: string, user: any, id: string, body: any) {
+    await this.access(orgId, user.id, true);
+    const row = await this.db.statusDraft.findFirst({ where: { id, organizationId: orgId } });
+    if (!row) throw new NotFoundException('Status draft not found');
+    const status = body?.status && ['DRAFT', 'APPROVED', 'ARCHIVED'].includes(body.status) ? body.status : row.status;
+    const approved = status === 'APPROVED';
+    const updated = await this.db.statusDraft.update({ where: { id }, data: {
+      title: body?.title === undefined ? undefined : body.title.trim().slice(0, 180),
+      body: body?.body === undefined ? undefined : body.body.slice(0, 20000),
+      status,
+      approvedById: approved ? (row.approvedById || user.id) : (status === 'DRAFT' ? null : row.approvedById),
+      approvedAt: approved ? (row.approvedAt || new Date()) : (status === 'DRAFT' ? null : row.approvedAt)
+    } });
+    await this.audit(orgId, user.id, 'report.statusDraft.updated', 'status_draft', id, { status });
+    return updated;
+  }
+
+  async removeStatusDraft(orgId: string, user: any, id: string) {
+    await this.access(orgId, user.id, true);
+    const row = await this.db.statusDraft.findFirst({ where: { id, organizationId: orgId } });
+    if (!row) throw new NotFoundException('Status draft not found');
+    await this.db.statusDraft.delete({ where: { id } });
+    await this.audit(orgId, user.id, 'report.statusDraft.deleted', 'status_draft', id);
+    return { success: true };
+  }
+
+  async shares(orgId: string, user: any) {
+    await this.access(orgId, user.id);
+    return this.db.stakeholderShareLink.findMany({ where: { organizationId: orgId }, orderBy: { createdAt: 'desc' }, take: 50, select: { id: true, token: true, label: true, reportType: true, expiresAt: true, revokedAt: true, lastViewedAt: true, viewCount: true, createdAt: true } });
+  }
+
+  async createShare(orgId: string, user: any, body: any) {
+    await this.access(orgId, user.id, true);
+    if (!body?.label?.trim()) throw new BadRequestException('A share link label is required');
+    const days = Math.min(365, Math.max(1, Number.parseInt(String(body?.expiresInDays ?? 30), 10) || 30));
+    const reportType = ['PORTFOLIO', 'DELIVERY_HEALTH', 'TEAM_CAPACITY', 'RISKS'].includes(body?.reportType) ? body.reportType : 'PORTFOLIO';
+    const row = await this.db.stakeholderShareLink.create({ data: {
+      organizationId: orgId, token: randomBytes(24).toString('hex'), label: body.label.trim().slice(0, 120),
+      reportType, expiresAt: new Date(Date.now() + days * 86400000), createdById: user.id
+    } });
+    await this.audit(orgId, user.id, 'report.share.created', 'share_link', row.id, { reportType, expiresInDays: days });
+    return row;
+  }
+
+  async revokeShare(orgId: string, user: any, id: string) {
+    await this.access(orgId, user.id, true);
+    const row = await this.db.stakeholderShareLink.findFirst({ where: { id, organizationId: orgId } });
+    if (!row) throw new NotFoundException('Share link not found');
+    const updated = await this.db.stakeholderShareLink.update({ where: { id }, data: { revokedAt: new Date() } });
+    await this.audit(orgId, user.id, 'report.share.revoked', 'share_link', id);
+    return updated;
+  }
+
+  async publicShare(token: string) {
+    const link = await this.db.stakeholderShareLink.findUnique({ where: { token } });
+    if (!link || link.revokedAt || link.expiresAt.getTime() < Date.now()) throw new NotFoundException('This share link is not available');
+    const creator = await this.db.membership.findUnique({ where: { organizationId_userId: { organizationId: link.organizationId, userId: link.createdById } } });
+    const fallback = creator ? null : await this.db.membership.findFirst({ where: { organizationId: link.organizationId, role: { in: ['OWNER', 'ADMIN'] } }, orderBy: { joinedAt: 'asc' } });
+    const actorId = creator?.userId || fallback?.userId;
+    if (!actorId) throw new NotFoundException('This share link is not available');
+    const [exec, org] = await Promise.all([
+      this.executive(link.organizationId, { id: actorId }),
+      this.db.organization.findUnique({ where: { id: link.organizationId }, select: { name: true } })
+    ]);
+    await this.db.stakeholderShareLink.update({ where: { id: link.id }, data: { viewCount: { increment: 1 }, lastViewedAt: new Date() } });
+    return {
+      workspace: org?.name || 'Workspace',
+      label: link.label,
+      reportType: link.reportType,
+      generatedAt: new Date().toISOString(),
+      expiresAt: link.expiresAt,
+      portfolio: exec.portfolio,
+      delivery: exec.delivery,
+      capacity: exec.capacity.summary,
+      projects: exec.projects.map((project: any) => ({ name: project.name, key: project.key, status: project.status, priority: project.priority, progress: project.progress, owner: project.owner, health: project.health, healthScore: project.healthScore, blockerCount: project.blockerCount, overdueCount: project.overdueCount, targetDate: project.targetDate })),
+      risks: exec.risks.map((risk: any) => ({ type: risk.type, severity: risk.severity, title: risk.title, detail: risk.detail }))
+    };
   }
 }

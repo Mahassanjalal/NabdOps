@@ -17,4 +17,17 @@ export class ReportsController {
   @Patch('schedules/:id') updateSchedule(@Param('orgId') orgId: string, @Param('id') id: string, @Req() req: any, @Body() dto: UpdateReportScheduleDto) { return this.service.updateSchedule(orgId, req.user, id, dto); }
   @Post('schedules/:id/run') runSchedule(@Param('orgId') orgId: string, @Param('id') id: string, @Req() req: any) { return this.service.runScheduleNow(orgId, req.user, id); }
   @Delete('schedules/:id') removeSchedule(@Param('orgId') orgId: string, @Param('id') id: string, @Req() req: any) { return this.service.removeSchedule(orgId, req.user, id); }
+  @Post('status-drafts/generate') generateStatusDraft(@Param('orgId') orgId: string, @Req() req: any, @Body() body: any) { return this.service.generateStatusDraft(orgId, req.user, body); }
+  @Get('status-drafts') statusDrafts(@Param('orgId') orgId: string, @Req() req: any) { return this.service.statusDrafts(orgId, req.user); }
+  @Post('status-drafts') createStatusDraft(@Param('orgId') orgId: string, @Req() req: any, @Body() body: any) { return this.service.createStatusDraft(orgId, req.user, body); }
+  @Patch('status-drafts/:id') updateStatusDraft(@Param('orgId') orgId: string, @Param('id') id: string, @Req() req: any, @Body() body: any) { return this.service.updateStatusDraft(orgId, req.user, id, body); }
+  @Delete('status-drafts/:id') removeStatusDraft(@Param('orgId') orgId: string, @Param('id') id: string, @Req() req: any) { return this.service.removeStatusDraft(orgId, req.user, id); }
+  @Get('shares') shares(@Param('orgId') orgId: string, @Req() req: any) { return this.service.shares(orgId, req.user); }
+  @Post('shares') createShare(@Param('orgId') orgId: string, @Req() req: any, @Body() body: any) { return this.service.createShare(orgId, req.user, body); }
+  @Delete('shares/:id') revokeShare(@Param('orgId') orgId: string, @Param('id') id: string, @Req() req: any) { return this.service.revokeShare(orgId, req.user, id); }
+}
+@Controller('share')
+export class PublicShareController {
+  constructor(private readonly service: ReportsService) {}
+  @Get(':token') view(@Param('token') token: string) { return this.service.publicShare(token); }
 }

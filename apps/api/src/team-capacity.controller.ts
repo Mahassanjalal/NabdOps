@@ -33,4 +33,10 @@ export class TeamCapacityController {
   @Delete('pto/:id') removePto(@Param('orgId') orgId: string, @Param('id') id: string, @Req() req: any) {
     return this.service.removePto(orgId, req.user, id);
   }
+  @Post('what-if') whatIf(@Param('orgId') orgId: string, @Req() req: any, @Body() body: any) {
+    return this.service.whatIf(orgId, req.user, body);
+  }
+  @Get('balancing') balancing(@Param('orgId') orgId: string, @Req() req: any) {
+    return this.service.balancing(orgId, req.user);
+  }
 }

@@ -128,7 +128,61 @@
         </div>
       </section>
     </div>
+
+    <div class="grid gap-5 xl:grid-cols-2">
+      <section class="rounded-2xl border bg-[color:var(--color-card)] p-5">
+        <div class="flex flex-wrap items-start justify-between gap-3">
+          <div><h2 class="font-semibold">Evidence-linked status drafts</h2><p class="mt-1 text-xs text-[color:var(--color-muted-foreground)]">Generate a weekly update from live data. Every claim keeps its evidence. You edit and approve before you share it.</p></div>
+          <button (click)="openDraft()" class="shrink-0 rounded-lg bg-[color:var(--color-primary)] px-3 py-2 text-xs font-semibold text-white">＋ New draft</button>
+        </div>
+        <div class="mt-4 divide-y rounded-xl border">
+          <div *ngIf="!drafts().length" class="p-4 text-center text-sm text-[color:var(--color-muted-foreground)]">No status drafts yet.</div>
+          <article *ngFor="let draft of drafts()" class="flex items-start justify-between gap-3 p-3">
+            <div class="min-w-0"><div class="truncate text-sm font-semibold">{{draft.title}}</div><div class="text-xs text-[color:var(--color-muted-foreground)]">{{draft.periodStart | date:'mediumDate'}} – {{draft.periodEnd | date:'mediumDate'}} · {{draft.createdBy?.displayName || 'Team member'}}</div></div>
+            <div class="flex shrink-0 flex-col items-end gap-2">
+              <span class="rounded-full px-2 py-1 text-[10px] font-semibold" [ngClass]="draft.status==='APPROVED'?'bg-emerald-50 text-emerald-700':draft.status==='ARCHIVED'?'bg-[color:var(--color-muted)] text-[color:var(--color-muted-foreground)]':'bg-amber-50 text-amber-700'">{{draft.status}}</span>
+              <div class="flex gap-3"><button (click)="editDraft(draft)" class="text-xs font-semibold text-[color:var(--color-primary)]">Open</button><button (click)="copyText(draft.body)" class="text-xs font-semibold text-[color:var(--color-primary)]">Copy</button><button *ngIf="draft.status!=='APPROVED'" (click)="approveDraft(draft)" class="text-xs font-semibold text-emerald-700">Approve</button><button (click)="removeDraft(draft)" class="text-xs font-semibold text-rose-600">Delete</button></div>
+            </div>
+          </article>
+        </div>
+      </section>
+      <section class="rounded-2xl border bg-[color:var(--color-card)] p-5">
+        <h2 class="font-semibold">Stakeholder share links</h2>
+        <p class="mt-1 text-xs text-[color:var(--color-muted-foreground)]">Create a read-only link to the live portfolio report. Links expire and you can revoke them at any time.</p>
+        <form (ngSubmit)="createShare()" class="mt-4 grid gap-2 sm:grid-cols-[1fr_110px_auto]">
+          <input [(ngModel)]="shareForm.label" name="shareLabel" placeholder="For example: Board review" maxlength="120" required class="rounded-lg border px-3 py-2 text-sm">
+          <input type="number" min="1" max="365" [(ngModel)]="shareForm.expiresInDays" name="expiresInDays" class="rounded-lg border px-3 py-2 text-sm" title="Days until the link expires">
+          <button [disabled]="saving()" class="rounded-lg bg-[color:var(--color-primary)] px-4 py-2 text-sm font-semibold text-white">Create link</button>
+          <span class="text-[11px] text-[color:var(--color-muted-foreground)] sm:col-span-3">Days until expiry. No sign-in is needed to view the link.</span>
+        </form>
+        <div class="mt-4 divide-y rounded-xl border">
+          <div *ngIf="!shares().length" class="p-4 text-center text-sm text-[color:var(--color-muted-foreground)]">No share links yet.</div>
+          <article *ngFor="let share of shares()" class="p-3">
+            <div class="flex items-start justify-between gap-3">
+              <div class="min-w-0"><div class="truncate text-sm font-semibold">{{share.label}}</div><div class="break-all text-xs text-[color:var(--color-muted-foreground)]">{{shareUrl(share.token)}}</div><div class="mt-1 text-[11px] text-[color:var(--color-muted-foreground)]">{{share.viewCount}} views · expires {{share.expiresAt | date:'mediumDate'}}</div></div>
+              <div class="flex shrink-0 flex-col items-end gap-2"><span class="rounded-full px-2 py-1 text-[10px] font-semibold" [ngClass]="shareActive(share)?'bg-emerald-50 text-emerald-700':'bg-[color:var(--color-muted)] text-[color:var(--color-muted-foreground)]'">{{shareActive(share) ? 'ACTIVE' : 'INACTIVE'}}</span><div class="flex gap-3"><button (click)="copyText(shareUrl(share.token))" class="text-xs font-semibold text-[color:var(--color-primary)]">Copy</button><button (click)="revokeShare(share)" class="text-xs font-semibold text-rose-600">Revoke</button></div></div>
+            </div>
+          </article>
+        </div>
+      </section>
+    </div>
   </ng-container>
+
+  <div *ngIf="draftOpen()" class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-[color:var(--color-foreground)]/50 p-4">
+    <form (ngSubmit)="saveDraft('DRAFT')" class="my-8 w-full max-w-3xl space-y-4 rounded-2xl bg-[color:var(--color-card)] p-6">
+      <div class="flex items-center justify-between"><h2 class="text-xl font-bold">{{draftForm.id ? 'Status draft' : 'New status draft'}}</h2><button type="button" (click)="draftOpen.set(false)">✕</button></div>
+      <div class="grid gap-3 sm:grid-cols-3">
+        <label class="block text-sm font-medium">Project<select [(ngModel)]="draftForm.projectId" name="draftProject" class="mt-1 w-full rounded-lg border px-3 py-2"><option value="">Whole portfolio</option><option *ngFor="let p of data()?.projects" [value]="p.id">{{p.name}}</option></select></label>
+        <label class="block text-sm font-medium">Period start<input type="date" [(ngModel)]="draftForm.periodStart" name="periodStart" class="mt-1 w-full rounded-lg border px-3 py-2"></label>
+        <label class="block text-sm font-medium">Period end<input type="date" [(ngModel)]="draftForm.periodEnd" name="periodEnd" class="mt-1 w-full rounded-lg border px-3 py-2"></label>
+      </div>
+      <button type="button" (click)="generateDraft()" [disabled]="generating()" class="w-full rounded-lg border px-4 py-2 text-sm font-semibold">{{generating() ? 'Generating from live data…' : 'Generate from live data'}}</button>
+      <label class="block text-sm font-medium">Title<input [(ngModel)]="draftForm.title" name="draftTitle" maxlength="180" required class="mt-1 w-full rounded-lg border px-3 py-2"></label>
+      <label class="block text-sm font-medium">Draft<textarea [(ngModel)]="draftForm.body" name="draftBody" rows="18" required class="mt-1 w-full rounded-lg border px-3 py-2 font-mono text-xs leading-relaxed"></textarea></label>
+      <div *ngIf="draftForm.evidence?.length" class="rounded-xl bg-[color:var(--color-muted)] p-3"><div class="text-xs font-semibold text-[color:var(--color-muted-foreground)]">Linked evidence</div><div class="mt-2 flex flex-wrap gap-1"><span *ngFor="let e of draftForm.evidence" class="rounded-full bg-[color:var(--color-card)] px-2 py-0.5 text-[10px] text-[color:var(--color-muted-foreground)]">{{e.type}}: {{e.label}}</span></div></div>
+      <div class="flex flex-wrap justify-end gap-2"><button type="button" (click)="draftOpen.set(false)" class="rounded-lg border px-4 py-2">Cancel</button><button type="button" (click)="copyText(draftForm.body)" [disabled]="!draftForm.body" class="rounded-lg border px-4 py-2 text-sm font-semibold">Copy</button><button type="button" (click)="saveDraft('DRAFT')" [disabled]="saving()" class="rounded-lg border px-4 py-2 text-sm font-semibold">Save draft</button><button type="button" (click)="saveDraft('APPROVED')" [disabled]="saving()" class="rounded-lg bg-[color:var(--color-primary)] px-4 py-2 text-sm font-semibold text-white">Approve & save</button></div>
+    </form>
+  </div>
 
   <div *ngIf="scheduleOpen()" class="fixed inset-0 z-50 flex items-center justify-center bg-[color:var(--color-foreground)]/50 p-4">
     <form (ngSubmit)="saveSchedule()" class="w-full max-w-lg space-y-4 rounded-2xl bg-[color:var(--color-card)] p-6">

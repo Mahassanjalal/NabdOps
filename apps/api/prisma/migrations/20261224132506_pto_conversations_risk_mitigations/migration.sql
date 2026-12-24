@@ -98,5 +98,3 @@ ALTER TABLE "RiskMitigation" ADD CONSTRAINT "RiskMitigation_organizationId_fkey"
 -- AddForeignKey
 ALTER TABLE "RiskMitigation" ADD CONSTRAINT "RiskMitigation_createdById_fkey" FOREIGN KEY ("createdById") REFERENCES "User"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
--- RenameIndex
-ALTER INDEX "ProjectDependency_organizationId_predecessorProjectId_successor" RENAME TO "ProjectDependency_organizationId_predecessorProjectId_succe_key";
