@@ -1,9 +1,9 @@
 import { Component, OnInit, inject, signal, effect } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { OrganizationsService } from './organizations.service';
-import { IntegrationsService } from './integrations.service';
-import { I18nService } from './i18n.service';
+import { OrganizationsService } from '../../core/services/organizations.service';
+import { IntegrationsService } from '../../core/services/integrations.service';
+import { I18nService } from '../../core/i18n/i18n.service';
 @Component({selector:'nabops-integrations-page',standalone:true,imports:[CommonModule,FormsModule],templateUrl:'./integrations-page.component.html'})
 export class IntegrationsPageComponent implements OnInit {
  orgs=inject(OrganizationsService);api=inject(IntegrationsService);i18n=inject(I18nService);connections=signal<any[]>([]);items=signal<any[]>([]);runs=signal<any[]>([]);selected=signal<any|null>(null);loading=signal(false);saving=signal(false);modal=signal(false);error=signal('');notice=signal('');busy=signal('');

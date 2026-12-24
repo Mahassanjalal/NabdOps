@@ -2,8 +2,8 @@ import { Component, OnInit, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { Router, RouterLink, RouterOutlet, RouterLinkActive } from '@angular/router';
 import { HttpClient } from '@angular/common/http';
-import { OrganizationsService } from './organizations.service';
-import { I18nService } from './i18n.service';
+import { OrganizationsService } from '../core/services/organizations.service';
+import { I18nService } from '../core/i18n/i18n.service';
 @Component({selector:'nabops-workspace',standalone:true,imports:[CommonModule,RouterLink,RouterOutlet,RouterLinkActive],templateUrl:'./workspace.component.html'})
 export class WorkspaceComponent implements OnInit {
   orgs=inject(OrganizationsService); router=inject(Router); i18n=inject(I18nService); http=inject(HttpClient); switcher=signal(false);

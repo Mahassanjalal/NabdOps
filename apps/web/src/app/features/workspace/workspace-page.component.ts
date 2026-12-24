@@ -2,9 +2,9 @@ import { Component, OnInit, inject, signal, effect } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
-import { OrganizationsService } from './organizations.service';
-import { ReportsService } from './reports.service';
-import { I18nService } from './i18n.service';
+import { OrganizationsService } from '../../core/services/organizations.service';
+import { ReportsService } from '../../core/services/reports.service';
+import { I18nService } from '../../core/i18n/i18n.service';
 @Component({selector:'nabops-workspace-page',standalone:true,imports:[CommonModule,FormsModule],templateUrl:'./workspace-page.component.html'})
 export class WorkspacePageComponent implements OnInit {
   orgs=inject(OrganizationsService);reports=inject(ReportsService);i18n=inject(I18nService);route=inject(ActivatedRoute);router=inject(Router);page='overview';

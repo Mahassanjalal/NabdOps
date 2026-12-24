@@ -1,9 +1,9 @@
 import { Component, OnInit, effect, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { OrganizationsService } from './organizations.service';
-import { DeliveryHealthService } from './delivery-health.service';
-import { I18nService } from './i18n.service';
+import { OrganizationsService } from '../../core/services/organizations.service';
+import { DeliveryHealthService } from '../../core/services/delivery-health.service';
+import { I18nService } from '../../core/i18n/i18n.service';
 @Component({ selector: 'nabops-delivery-health-page', standalone: true, imports: [CommonModule, FormsModule], templateUrl: './delivery-health-page.component.html' })
 export class DeliveryHealthPageComponent implements OnInit {
   orgs = inject(OrganizationsService); api = inject(DeliveryHealthService); i18n = inject(I18nService);

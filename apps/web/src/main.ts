@@ -1,21 +1,21 @@
 import { bootstrapApplication } from '@angular/platform-browser';
 import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { provideRouter } from '@angular/router';
-import { AppComponent } from './app.component';
-import { LoginComponent } from './login.component';
-import { RegisterComponent } from './register.component';
-import { WorkspaceComponent } from './workspace.component';
-import { WorkspacePageComponent } from './workspace-page.component';
-import { ProjectsPageComponent } from './projects-page.component';
-import { IntegrationsPageComponent } from './integrations-page.component';
-import { DeliveryHealthPageComponent } from './delivery-health-page.component';
-import { TeamCapacityPageComponent } from './team-capacity-page.component';
-import { ReportsPageComponent } from './reports-page.component';
-import { AssistantPageComponent } from './assistant-page.component';
-import { SsoCallbackComponent } from './sso-callback.component';
-import { AcceptInviteComponent } from './accept-invite.component';
-import { authGuard } from './auth.guard';
-import { authInterceptor } from './auth.interceptor';
+import { AppComponent } from './app/app.component';
+import { LoginComponent } from './app/features/auth/login.component';
+import { RegisterComponent } from './app/features/auth/register.component';
+import { WorkspaceComponent } from './app/layout/workspace.component';
+import { WorkspacePageComponent } from './app/features/workspace/workspace-page.component';
+import { ProjectsPageComponent } from './app/features/projects/projects-page.component';
+import { IntegrationsPageComponent } from './app/features/integrations/integrations-page.component';
+import { DeliveryHealthPageComponent } from './app/features/health/delivery-health-page.component';
+import { TeamCapacityPageComponent } from './app/features/capacity/team-capacity-page.component';
+import { ReportsPageComponent } from './app/features/reports/reports-page.component';
+import { AssistantPageComponent } from './app/features/assistant/assistant-page.component';
+import { SsoCallbackComponent } from './app/features/auth/sso-callback.component';
+import { AcceptInviteComponent } from './app/features/auth/accept-invite.component';
+import { authGuard } from './app/core/auth/auth.guard';
+import { authInterceptor } from './app/core/auth/auth.interceptor';
 bootstrapApplication(AppComponent, { providers: [
   provideHttpClient(withInterceptors([authInterceptor])),
   provideRouter([

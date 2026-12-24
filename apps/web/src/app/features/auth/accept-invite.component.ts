@@ -1,8 +1,8 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { OrganizationsService } from './organizations.service';
-import { I18nService } from './i18n.service';
+import { OrganizationsService } from '../../core/services/organizations.service';
+import { I18nService } from '../../core/i18n/i18n.service';
 @Component({
   selector: 'nabops-accept-invite', standalone: true, imports: [CommonModule, RouterLink],
   template: `<main class="grid min-h-screen place-items-center bg-slate-50 p-6"><div class="w-full max-w-md rounded-2xl border bg-white p-8 text-center">

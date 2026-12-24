@@ -3,7 +3,7 @@ import { CommonModule } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
-import { I18nService } from './i18n.service';
+import { I18nService } from '../../core/i18n/i18n.service';
 @Component({ selector:'nabops-register', standalone:true, imports:[CommonModule,ReactiveFormsModule,RouterLink], templateUrl:'./register.component.html' })
 export class RegisterComponent {
   private fb=inject(FormBuilder); private http=inject(HttpClient); private router=inject(Router); private route=inject(ActivatedRoute); i18n=inject(I18nService);
