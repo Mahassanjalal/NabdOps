@@ -93,6 +93,31 @@ export class DeliveryHealthService {
     if (overview.summary.ageingBlockers >= 3) list.push({ type: 'AGEING_BLOCKERS', severity: 'MEDIUM', title: `${overview.summary.ageingBlockers} ageing blockers`, detail: 'Blockers older than 5 days need attention.', evidence: (overview.blockers || []).filter((x: any) => (x.ageDays || 0) >= 5).slice(0, 5).map((x: any) => x.externalKey || x.title) });
     return { generatedAt: new Date().toISOString(), count: list.length, anomalies: list };
   }
+  async mitigations(orgId: string, user: any) { await this.access(orgId, user.id); return this.db.riskMitigation.findMany({ where: { organizationId: orgId }, orderBy: { createdAt: 'desc' }, take: 100 }); }
+  async createMitigation(orgId: string, user: any, body: any) {
+    await this.access(orgId, user.id, true);
+    if (!body.title?.trim()) throw new BadRequestException('Title is required');
+    const row = await this.db.riskMitigation.create({ data: { organizationId: orgId, projectId: body.projectId || null, title: body.title.trim().slice(0, 180), description: body.description?.trim()?.slice(0, 2000) || null, owner: body.owner?.trim()?.slice(0, 120) || null, dueDate: body.dueDate ? new Date(body.dueDate) : null, status: ['OPEN', 'IN_PROGRESS', 'DONE', 'CANCELLED'].includes(body.status) ? body.status : 'OPEN', outcome: body.outcome?.trim()?.slice(0, 2000) || null, createdById: user.id } });
+    await this.db.auditEvent.create({ data: { organizationId: orgId, actorId: user.id, action: 'risk.mitigation.created', resource: 'risk_mitigation', resourceId: row.id, metadata: { projectId: row.projectId, status: row.status } } });
+    return row;
+  }
+  async updateMitigation(orgId: string, user: any, id: string, body: any) {
+    await this.access(orgId, user.id, true);
+    const row = await this.db.riskMitigation.findFirst({ where: { id, organizationId: orgId } });
+    if (!row) throw new NotFoundException('Mitigation not found');
+    const status = body.status && ['OPEN', 'IN_PROGRESS', 'DONE', 'CANCELLED'].includes(body.status) ? body.status : row.status;
+    const updated = await this.db.riskMitigation.update({ where: { id }, data: { title: body.title?.trim()?.slice(0, 180) ?? undefined, description: body.description === undefined ? undefined : body.description?.trim()?.slice(0, 2000) || null, owner: body.owner === undefined ? undefined : body.owner?.trim()?.slice(0, 120) || null, dueDate: body.dueDate === undefined ? undefined : (body.dueDate ? new Date(body.dueDate) : null), status, outcome: body.outcome === undefined ? undefined : body.outcome?.trim()?.slice(0, 2000) || null } });
+    await this.db.auditEvent.create({ data: { organizationId: orgId, actorId: user.id, action: 'risk.mitigation.updated', resource: 'risk_mitigation', resourceId: id, metadata: { status } } });
+    return updated;
+  }
+  async removeMitigation(orgId: string, user: any, id: string) {
+    await this.access(orgId, user.id, true);
+    const row = await this.db.riskMitigation.findFirst({ where: { id, organizationId: orgId } });
+    if (!row) throw new NotFoundException('Mitigation not found');
+    await this.db.riskMitigation.delete({ where: { id } });
+    await this.db.auditEvent.create({ data: { organizationId: orgId, actorId: user.id, action: 'risk.mitigation.deleted', resource: 'risk_mitigation', resourceId: id } });
+    return { success: true };
+  }
   async escalations(orgId: string, user: any) { await this.access(orgId, user.id); return this.db.portfolioEscalation.findMany({ where: { organizationId: orgId }, orderBy: { createdAt: 'desc' }, take: 100 }); }
   async createEscalation(orgId: string, user: any, body: any) {
     await this.access(orgId, user.id, true);

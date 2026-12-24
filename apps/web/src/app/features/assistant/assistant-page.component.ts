@@ -8,6 +8,7 @@ import { I18nService } from '../../core/i18n/i18n.service';
 export class AssistantPageComponent implements OnInit {
   orgs = inject(OrganizationsService); api = inject(AssistantService); i18n = inject(I18nService);
   meta = signal<any>(null); messages = signal<any[]>([]); actions = signal<any[]>([]);
+  conversations = signal<any[]>([]); activeConversationId = signal<string | null>(null);
   question = ''; asking = signal(false); error = signal(''); notice = signal('');
   private watch = effect(() => { const org = this.orgs.active(); if (org) this.load(org.id); });
   ngOnInit() { if (!this.orgs.active()) this.orgs.load(); }
@@ -15,18 +16,44 @@ export class AssistantPageComponent implements OnInit {
     this.error.set('');
     this.api.suggestions(orgId).subscribe({ next: m => this.meta.set(m), error: e => this.error.set(e.error?.message || 'Unable to load assistant') });
     this.api.actions(orgId).subscribe({ next: rows => this.actions.set(rows), error: () => {} });
+    this.api.conversations(orgId).subscribe({ next: rows => this.conversations.set(rows || []), error: () => {} });
   }
   ask(text?: string) {
     const org = this.orgs.active(); const q = (text ?? this.question).trim();
     if (!org || q.length < 2) return;
     this.asking.set(true); this.error.set('');
-    this.api.ask(org.id, q).subscribe({
+    this.api.ask(org.id, q, this.activeConversationId() || undefined).subscribe({
       next: r => {
         this.messages.update(rows => [...rows, r]);
+        if (r.conversationId && !this.activeConversationId()) this.activeConversationId.set(r.conversationId);
         this.question = ''; this.asking.set(false);
         if (r.proposedAction) this.api.actions(org.id).subscribe(rows => this.actions.set(rows));
+        this.api.conversations(org.id).subscribe(rows => this.conversations.set(rows || []));
       },
       error: e => { this.asking.set(false); this.error.set(e.error?.message || 'Assistant request failed'); }
+    });
+  }
+  newConversation() { this.activeConversationId.set(null); this.messages.set([]); }
+  openConversation(c: any) {
+    const org = this.orgs.active(); if (!org) return;
+    this.api.conversation(org.id, c.id).subscribe({
+      next: conv => {
+        this.activeConversationId.set(conv.id);
+        const msgs = (conv.messages || []).reduce((acc: any[], m: any) => {
+          if (m.role === 'user') acc.push({ question: m.content, answer: '', citations: [], proposedAction: null });
+          else if (m.role === 'assistant' && acc.length) { acc[acc.length - 1].answer = m.content; acc[acc.length - 1].citations = m.evidence || []; }
+          return acc;
+        }, []);
+        this.messages.set(msgs);
+      },
+      error: e => this.error.set(e.error?.message || 'Could not load conversation')
+    });
+  }
+  deleteConversation(c: any) {
+    const org = this.orgs.active(); if (!org) return;
+    this.api.deleteConversation(org.id, c.id).subscribe({
+      next: () => { if (this.activeConversationId() === c.id) this.newConversation(); this.api.conversations(org.id).subscribe(rows => this.conversations.set(rows || [])); },
+      error: e => this.error.set(e.error?.message || 'Could not delete conversation')
     });
   }
   approve(action: any) {

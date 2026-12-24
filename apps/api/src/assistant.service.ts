@@ -232,9 +232,40 @@ export class AssistantService {
     return { proposedAction: { id: row.id, actionType: row.actionType, summary: row.summary, payload: row.payload, status: row.status, createdAt: row.createdAt }, note: 'This action needs approval before it runs.' };
   }
 
-  async ask(orgId: string, user: any, question: string) {
+  async conversations(orgId: string, user: any) {
+    await this.access(orgId, user.id);
+    return this.db.assistantConversation.findMany({ where: { organizationId: orgId, userId: user.id }, orderBy: { updatedAt: 'desc' }, take: 50, include: { messages: { orderBy: { createdAt: 'asc' }, take: 1 } } });
+  }
+  async createConversation(orgId: string, user: any, body: any = {}) {
+    await this.access(orgId, user.id);
+    const title = String(body?.title || '').trim().slice(0, 180) || null;
+    return this.db.assistantConversation.create({ data: { organizationId: orgId, userId: user.id, title } });
+  }
+  async conversation(orgId: string, user: any, id: string) {
+    await this.access(orgId, user.id);
+    const c = await this.db.assistantConversation.findFirst({ where: { id, organizationId: orgId, userId: user.id }, include: { messages: { orderBy: { createdAt: 'asc' } } } });
+    if (!c) throw new NotFoundException('Conversation not found');
+    return c;
+  }
+  async deleteConversation(orgId: string, user: any, id: string) {
+    await this.access(orgId, user.id);
+    const c = await this.db.assistantConversation.findFirst({ where: { id, organizationId: orgId, userId: user.id } });
+    if (!c) throw new NotFoundException('Conversation not found');
+    await this.db.assistantConversation.delete({ where: { id } });
+    return { success: true };
+  }
+  async ask(orgId: string, user: any, question: string, conversationId?: string) {
     const member = await this.access(orgId, user.id);
     const clean = question.trim().slice(0, 1000);
+    let convId = conversationId;
+    if (convId) {
+      const c = await this.db.assistantConversation.findFirst({ where: { id: convId, organizationId: orgId, userId: user.id } });
+      if (!c) convId = undefined;
+    }
+    if (!convId) {
+      const c = await this.db.assistantConversation.create({ data: { organizationId: orgId, userId: user.id, title: clean.slice(0, 80) } });
+      convId = c.id;
+    }
     const exec = await this.reports.executive(orgId, user);
     const evidence = this.buildEvidence(exec);
     let answer: string;
@@ -253,13 +284,18 @@ export class AssistantService {
     }
     if (!citations.length) citations = evidence.slice(0, 1);
     const proposed = await this.proposeAction(orgId, user, member.role, clean, evidence, exec, citations);
+    const citationPayload = citations.map(({ id, kind, title, detail, projectKey, url, externalId }) => ({ id, kind, title, detail, projectKey, url, externalId }));
+    await this.db.assistantMessage.create({ data: { conversationId: convId!, role: 'user', content: clean } });
+    await this.db.assistantMessage.create({ data: { conversationId: convId!, role: 'assistant', content: answer, evidence: citationPayload as any } });
+    await this.db.assistantConversation.update({ where: { id: convId! }, data: { updatedAt: new Date() } });
     return {
       question: clean,
       answer,
-      citations: citations.map(({ id, kind, title, detail, projectKey, url, externalId }) => ({ id, kind, title, detail, projectKey, url, externalId })),
+      citations: citationPayload,
       evidenceCount: evidence.length,
       generatedBy,
       generatedAt: new Date().toISOString(),
+      conversationId: convId,
       permission: { role: member.role, canApproveActions: WRITE_ROLES.includes(member.role) },
       proposedAction: proposed.proposedAction,
       note: proposed.note
