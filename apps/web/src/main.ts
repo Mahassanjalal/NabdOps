@@ -3,6 +3,7 @@ import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { provideRouter } from '@angular/router';
 import { AppComponent } from './app/app.component';
 import { LoginComponent } from './app/features/auth/login.component';
+import { LandingComponent } from './app/features/landing/landing.component';
 import { RegisterComponent } from './app/features/auth/register.component';
 import { WorkspaceComponent } from './app/layout/workspace.component';
 import { WorkspacePageComponent } from './app/features/workspace/workspace-page.component';
@@ -19,6 +20,7 @@ import { authInterceptor } from './app/core/auth/auth.interceptor';
 bootstrapApplication(AppComponent, { providers: [
   provideHttpClient(withInterceptors([authInterceptor])),
   provideRouter([
+    { path: '', component: LandingComponent },
     { path: 'login', component: LoginComponent },
     { path: 'register', component: RegisterComponent },
     { path: 'sso/callback', component: SsoCallbackComponent },
@@ -34,7 +36,7 @@ bootstrapApplication(AppComponent, { providers: [
       { path: 'reports', component: ReportsPageComponent },
       { path: 'organization', component: WorkspacePageComponent, data: { page: 'organization' } }
     ] },
-    { path: '', pathMatch: 'full', redirectTo: 'workspace' },
-    { path: '**', redirectTo: 'workspace' }
+    { path: 'home', redirectTo: '', pathMatch: 'full' },
+    { path: '**', redirectTo: '' }
   ])
 ] }).catch(console.error);

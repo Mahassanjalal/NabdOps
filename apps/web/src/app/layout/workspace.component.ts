@@ -6,12 +6,14 @@ import { OrganizationsService } from '../core/services/organizations.service';
 import { I18nService } from '../core/i18n/i18n.service';
 @Component({selector:'nabops-workspace',standalone:true,imports:[CommonModule,RouterLink,RouterOutlet,RouterLinkActive],templateUrl:'./workspace.component.html'})
 export class WorkspaceComponent implements OnInit {
-  orgs=inject(OrganizationsService); router=inject(Router); i18n=inject(I18nService); http=inject(HttpClient); switcher=signal(false);
+  orgs=inject(OrganizationsService); router=inject(Router); i18n=inject(I18nService); http=inject(HttpClient); switcher=signal(false); dark=signal<boolean>(typeof localStorage !== 'undefined' && localStorage.getItem('nabops.theme') === 'dark');
   primary=[{key:'overview',path:'/workspace',icon:'◫'},{key:'projects',path:'/workspace/projects',icon:'▦'},{key:'health',path:'/workspace/health',icon:'◉'},{key:'capacity',path:'/workspace/capacity',icon:'♧'},{key:'assistant',path:'/workspace/assistant',icon:'✦'}];
   manage=[{key:'team',path:'/workspace/team',icon:'♙'},{key:'integrations',path:'/workspace/integrations',icon:'⌘'},{key:'reports',path:'/workspace/reports',icon:'▤'},{key:'organization',path:'/workspace/organization',icon:'⚙'}];
   displayName=sessionStorage.getItem('nabops.displayName')||'Workspace admin';email=sessionStorage.getItem('nabops.email')||'';initials=this.displayName.split(' ').map(x=>x[0]).slice(0,2).join('').toUpperCase();
   get pageTitle(){const item=[...this.primary,...this.manage].find(x=>this.router.url===x.path||this.router.url.startsWith(x.path+'/'));return item?this.i18n.t('nav.'+item.key):this.i18n.t('nav.workspace');}
-  ngOnInit(){this.orgs.load();}
+  ngOnInit(){this.orgs.load(); this.applyTheme();}
+  toggleTheme(){this.dark.set(!this.dark()); if(typeof localStorage!=='undefined') localStorage.setItem('nabops.theme', this.dark()?'dark':'light'); this.applyTheme();}
+  private applyTheme(){ if(typeof document!=='undefined'){ document.documentElement.classList.toggle('dark', this.dark()); } }
   selectOrg(org:any){this.orgs.active.set(org);this.switcher.set(false);}
   createWorkspace(){const name=prompt('Workspace name');if(!name)return;this.orgs.create({name}).subscribe(org=>{this.orgs.load();this.orgs.active.set(org);this.switcher.set(false);});}
   logout(){this.http.post('/api/auth/logout',{}).subscribe({next:()=>this.finishLogout(),error:()=>this.finishLogout()});}
