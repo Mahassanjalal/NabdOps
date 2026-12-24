@@ -1,9 +1,9 @@
 import { Component, OnInit, effect, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { OrganizationsService } from './organizations.service';
-import { TeamCapacityService } from './team-capacity.service';
-import { I18nService } from './i18n.service';
+import { OrganizationsService } from '../../core/services/organizations.service';
+import { TeamCapacityService } from '../../core/services/team-capacity.service';
+import { I18nService } from '../../core/i18n/i18n.service';
 @Component({ selector: 'nabops-team-capacity-page', standalone: true, imports: [CommonModule, FormsModule], templateUrl: './team-capacity-page.component.html' })
 export class TeamCapacityPageComponent implements OnInit {
   orgs = inject(OrganizationsService); api = inject(TeamCapacityService); i18n = inject(I18nService); Math = Math;

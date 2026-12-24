@@ -1,9 +1,9 @@
 import { Component, OnInit, effect, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { OrganizationsService } from './organizations.service';
-import { AssistantService } from './assistant.service';
-import { I18nService } from './i18n.service';
+import { OrganizationsService } from '../../core/services/organizations.service';
+import { AssistantService } from '../../core/services/assistant.service';
+import { I18nService } from '../../core/i18n/i18n.service';
 @Component({ selector: 'nabops-assistant-page', standalone: true, imports: [CommonModule, FormsModule], templateUrl: './assistant-page.component.html' })
 export class AssistantPageComponent implements OnInit {
   orgs = inject(OrganizationsService); api = inject(AssistantService); i18n = inject(I18nService);

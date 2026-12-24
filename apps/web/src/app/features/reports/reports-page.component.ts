@@ -1,9 +1,9 @@
 import { Component, OnInit, effect, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { OrganizationsService } from './organizations.service';
-import { ReportsService } from './reports.service';
-import { I18nService } from './i18n.service';
+import { OrganizationsService } from '../../core/services/organizations.service';
+import { ReportsService } from '../../core/services/reports.service';
+import { I18nService } from '../../core/i18n/i18n.service';
 @Component({ selector: 'nabops-reports-page', standalone: true, imports: [CommonModule, FormsModule], templateUrl: './reports-page.component.html' })
 export class ReportsPageComponent implements OnInit {
   orgs = inject(OrganizationsService); api = inject(ReportsService); i18n = inject(I18nService); Math = Math;

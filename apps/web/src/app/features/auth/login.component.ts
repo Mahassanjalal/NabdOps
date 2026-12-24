@@ -3,7 +3,7 @@ import { CommonModule } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
 import { ActivatedRoute, Router } from '@angular/router';
 import { FormBuilder, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
-import { I18nService } from './i18n.service';
+import { I18nService } from '../../core/i18n/i18n.service';
 @Component({selector:'nabops-login',standalone:true,imports:[CommonModule,ReactiveFormsModule,FormsModule],templateUrl:'./login.component.html'})
 export class LoginComponent {
   private fb=inject(FormBuilder);private http=inject(HttpClient);private router=inject(Router);private route=inject(ActivatedRoute);i18n=inject(I18nService);
