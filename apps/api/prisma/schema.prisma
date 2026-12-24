@@ -54,6 +54,9 @@ model User {
   ownedProjects Project[]
   ptoEntriesCreated PtoEntry[] @relation("PtoCreator")
   assistantConversations AssistantConversation[]
+  sprintsCreated Sprint[] @relation("SprintCreator")
+  allocationRequestsRequested AllocationRequest[] @relation("AllocationRequestRequester")
+  allocationRequestsDecided AllocationRequest[] @relation("AllocationRequestDecider")
   riskMitigationsCreated RiskMitigation[] @relation("RiskMitigationCreator")
   statusDraftsCreated StatusDraft[] @relation("StatusDraftCreator")
   statusDraftsApproved StatusDraft[] @relation("StatusDraftApprover")
@@ -91,6 +94,8 @@ model Organization {
   assistantActions AssistantAction[]
   assistantConversations AssistantConversation[]
   riskMitigations RiskMitigation[]
+  sprints Sprint[]
+  allocationRequests AllocationRequest[]
   statusDrafts StatusDraft[]
   shareLinks StakeholderShareLink[]
 }
@@ -104,6 +109,8 @@ model Membership {
   capacityProfile TeamCapacityProfile?
   capacityAllocations CapacityAllocation[]
   ptoEntries PtoEntry[]
+  sprintCommitments SprintCommitment[]
+  allocationRequests AllocationRequest[]
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
   @@unique([organizationId, userId])
@@ -155,6 +162,8 @@ model Project {
   owner User @relation(fields: [ownerId], references: [id], onDelete: Restrict)
   milestones Milestone[]
   capacityAllocations CapacityAllocation[]
+  sprints Sprint[]
+  allocationRequests AllocationRequest[]
   @@unique([organizationId, key])
   @@index([organizationId, status])
   @@index([ownerId])
@@ -308,6 +317,67 @@ model CapacityAllocation {
   @@index([organizationId, startDate, endDate])
   @@index([membershipId, startDate, endDate])
   @@index([projectId])
+}
+
+model Sprint {
+  id String @id @default(cuid())
+  organizationId String
+  projectId String
+  name String
+  startDate DateTime
+  endDate DateTime
+  status String @default("PLANNED")
+  goal String?
+  createdById String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  createdBy User @relation("SprintCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  commitments SprintCommitment[]
+  @@unique([organizationId, projectId, name])
+  @@index([organizationId, startDate, endDate])
+}
+
+model SprintCommitment {
+  id String @id @default(cuid())
+  sprintId String
+  membershipId String
+  committedHours Float @default(0)
+  notes String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  sprint Sprint @relation(fields: [sprintId], references: [id], onDelete: Cascade)
+  membership Membership @relation(fields: [membershipId], references: [id], onDelete: Cascade)
+  @@unique([sprintId, membershipId])
+  @@index([membershipId])
+}
+
+model AllocationRequest {
+  id String @id @default(cuid())
+  organizationId String
+  membershipId String
+  projectId String
+  weeklyHours Float
+  startDate DateTime
+  endDate DateTime
+  notes String?
+  status String @default("PENDING")
+  targetAllocationId String?
+  requestedById String
+  decidedById String?
+  decidedAt DateTime?
+  decisionNote String?
+  resultingAllocationId String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  membership Membership @relation(fields: [membershipId], references: [id], onDelete: Cascade)
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  requestedBy User @relation("AllocationRequestRequester", fields: [requestedById], references: [id], onDelete: Restrict)
+  decidedBy User? @relation("AllocationRequestDecider", fields: [decidedById], references: [id], onDelete: SetNull)
+  @@index([organizationId, status, createdAt])
+  @@index([membershipId, status])
 }
 
 model SavedReportView {

@@ -1,7 +1,7 @@
 import { Body, Controller, Delete, Get, Param, Patch, Post, Query, Req, UseGuards } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
 import { TeamCapacityService } from './team-capacity.service';
-import { CreateCapacityAllocationDto, UpdateCapacityAllocationDto, UpsertCapacityProfileDto } from './team-capacity.dto';
+import { CreateAllocationRequestDto, CreateCapacityAllocationDto, CreateSprintDto, SetSprintCommitmentDto, UpdateCapacityAllocationDto, UpdateSprintDto, UpsertCapacityProfileDto } from './team-capacity.dto';
 @Controller('organizations/:orgId/capacity')
 @UseGuards(AuthGuard('jwt'))
 export class TeamCapacityController {
@@ -38,5 +38,32 @@ export class TeamCapacityController {
   }
   @Get('balancing') balancing(@Param('orgId') orgId: string, @Req() req: any) {
     return this.service.balancing(orgId, req.user);
+  }
+  @Get('sprints') sprints(@Param('orgId') orgId: string, @Req() req: any, @Query('from') from?: string, @Query('to') to?: string) {
+    return this.service.sprints(orgId, req.user, from, to);
+  }
+  @Post('sprints') createSprint(@Param('orgId') orgId: string, @Req() req: any, @Body() body: CreateSprintDto) {
+    return this.service.createSprint(orgId, req.user, body);
+  }
+  @Patch('sprints/:id') updateSprint(@Param('orgId') orgId: string, @Param('id') id: string, @Req() req: any, @Body() body: UpdateSprintDto) {
+    return this.service.updateSprint(orgId, req.user, id, body);
+  }
+  @Delete('sprints/:id') removeSprint(@Param('orgId') orgId: string, @Param('id') id: string, @Req() req: any) {
+    return this.service.removeSprint(orgId, req.user, id);
+  }
+  @Post('sprints/:id/commitments') setSprintCommitment(@Param('orgId') orgId: string, @Param('id') id: string, @Req() req: any, @Body() body: SetSprintCommitmentDto) {
+    return this.service.setSprintCommitment(orgId, req.user, id, body);
+  }
+  @Get('allocation-requests') allocationRequests(@Param('orgId') orgId: string, @Req() req: any) {
+    return this.service.allocationRequests(orgId, req.user);
+  }
+  @Post('allocation-requests') createAllocationRequest(@Param('orgId') orgId: string, @Req() req: any, @Body() body: CreateAllocationRequestDto) {
+    return this.service.createAllocationRequest(orgId, req.user, body);
+  }
+  @Post('allocation-requests/:id/decision') decideAllocationRequest(@Param('orgId') orgId: string, @Param('id') id: string, @Req() req: any, @Body() body: any) {
+    return this.service.decideAllocationRequest(orgId, req.user, id, body);
+  }
+  @Post('allocation-requests/:id/cancel') cancelAllocationRequest(@Param('orgId') orgId: string, @Param('id') id: string, @Req() req: any) {
+    return this.service.cancelAllocationRequest(orgId, req.user, id);
   }
 }

@@ -41,4 +41,34 @@ export class TeamCapacityService {
   balancing(orgId: string) {
     return this.http.get<any>(`/api/organizations/${orgId}/capacity/balancing`);
   }
+  sprints(orgId: string, from = '', to = '') {
+    let params = new HttpParams();
+    if (from) params = params.set('from', from);
+    if (to) params = params.set('to', to);
+    return this.http.get<any>(`/api/organizations/${orgId}/capacity/sprints`, { params });
+  }
+  createSprint(orgId: string, payload: any) {
+    return this.http.post<any>(`/api/organizations/${orgId}/capacity/sprints`, payload);
+  }
+  updateSprint(orgId: string, id: string, payload: any) {
+    return this.http.patch<any>(`/api/organizations/${orgId}/capacity/sprints/${id}`, payload);
+  }
+  removeSprint(orgId: string, id: string) {
+    return this.http.delete<any>(`/api/organizations/${orgId}/capacity/sprints/${id}`);
+  }
+  setSprintCommitment(orgId: string, sprintId: string, payload: any) {
+    return this.http.post<any>(`/api/organizations/${orgId}/capacity/sprints/${sprintId}/commitments`, payload);
+  }
+  allocationRequests(orgId: string) {
+    return this.http.get<any[]>(`/api/organizations/${orgId}/capacity/allocation-requests`);
+  }
+  createAllocationRequest(orgId: string, payload: any) {
+    return this.http.post<any>(`/api/organizations/${orgId}/capacity/allocation-requests`, payload);
+  }
+  decideAllocationRequest(orgId: string, id: string, payload: any) {
+    return this.http.post<any>(`/api/organizations/${orgId}/capacity/allocation-requests/${id}/decision`, payload);
+  }
+  cancelAllocationRequest(orgId: string, id: string) {
+    return this.http.post<any>(`/api/organizations/${orgId}/capacity/allocation-requests/${id}/cancel`, {});
+  }
 }
