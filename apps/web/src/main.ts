@@ -10,6 +10,7 @@ import { ProjectsPageComponent } from './projects-page.component';
 import { IntegrationsPageComponent } from './integrations-page.component';
 import { DeliveryHealthPageComponent } from './delivery-health-page.component';
 import { TeamCapacityPageComponent } from './team-capacity-page.component';
+import { ReportsPageComponent } from './reports-page.component';
 import { authGuard } from './auth.guard';
 import { authInterceptor } from './auth.interceptor';
 bootstrapApplication(AppComponent, { providers: [
@@ -24,7 +25,7 @@ bootstrapApplication(AppComponent, { providers: [
       { path: 'capacity', component: TeamCapacityPageComponent },
       { path: 'team', component: WorkspacePageComponent, data: { page: 'team' } },
       { path: 'integrations', component: IntegrationsPageComponent },
-      { path: 'reports', component: WorkspacePageComponent, data: { page: 'reports' } },
+      { path: 'reports', component: ReportsPageComponent },
       { path: 'organization', component: WorkspacePageComponent, data: { page: 'organization' } }
     ] },
     { path: '', pathMatch: 'full', redirectTo: 'workspace' },

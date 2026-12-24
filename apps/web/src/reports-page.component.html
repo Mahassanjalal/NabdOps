@@ -1,0 +1,146 @@
+<section class="space-y-6">
+  <div class="flex flex-wrap items-end justify-between gap-4">
+    <div>
+      <div class="text-sm font-semibold text-indigo-600">Leadership reporting</div>
+      <h1 class="mt-1 text-3xl font-bold">Executive dashboard &amp; reports</h1>
+      <p class="mt-2 text-slate-500">Live portfolio, delivery health and team capacity rollups with saved views, schedules and CSV export.</p>
+    </div>
+    <div class="flex flex-wrap gap-2">
+      <button *ngFor="let e of exports" (click)="exportReport(e.type)" class="rounded-xl border bg-white px-3 py-2 text-xs font-semibold hover:bg-slate-50">↓ {{e.label}}</button>
+    </div>
+  </div>
+  <div *ngIf="error()" class="rounded-xl bg-rose-50 p-3 text-sm text-rose-700">{{error()}}</div>
+  <div *ngIf="notice()" class="rounded-xl bg-emerald-50 p-3 text-sm text-emerald-700">{{notice()}}</div>
+  <div *ngIf="loading()" class="rounded-2xl border bg-white p-8 text-center text-sm text-slate-500">Building executive report…</div>
+  <ng-container *ngIf="data() as d">
+    <div class="flex flex-wrap gap-2 rounded-2xl border bg-white p-2">
+      <button *ngFor="let s of sections" (click)="setSection(s.key)" class="rounded-xl px-4 py-2 text-sm font-semibold" [ngClass]="section()===s.key?'bg-indigo-600 text-white':'text-slate-600 hover:bg-slate-50'">{{s.label}}</button>
+    </div>
+
+    <ng-container *ngIf="section()==='overview'">
+      <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+        <article class="rounded-2xl border bg-white p-5"><div class="text-sm text-slate-500">Active projects</div><div class="mt-2 text-3xl font-bold">{{summary.activeProjects}}</div><div class="mt-1 text-xs text-slate-400">{{summary.projectCount}} in portfolio · {{summary.averageProgress}}% average progress</div></article>
+        <article class="rounded-2xl border bg-white p-5"><div class="text-sm text-slate-500">Delivery confidence</div><div class="mt-2 text-3xl font-bold">{{delivery.averageConfidence === null || delivery.averageConfidence === undefined ? '—' : delivery.averageConfidence + '%'}}</div><div class="mt-1 text-xs text-slate-400">Rule-based portfolio score</div></article>
+        <article class="rounded-2xl border bg-white p-5"><div class="text-sm text-slate-500">Open blockers</div><div class="mt-2 text-3xl font-bold">{{delivery.openBlockers}}</div><div class="mt-1 text-xs text-rose-600">{{delivery.ageingBlockers}} ageing 5+ days</div></article>
+        <article class="rounded-2xl border bg-white p-5"><div class="text-sm text-slate-500">Overdue work items</div><div class="mt-2 text-3xl font-bold">{{delivery.overdueItems}}</div><div class="mt-1 text-xs text-slate-400">{{summary.atRisk + summary.offTrack}} projects at risk or off track</div></article>
+        <article class="rounded-2xl border bg-white p-5"><div class="text-sm text-slate-500">Team utilisation</div><div class="mt-2 text-3xl font-bold">{{capacity.currentUtilization}}%</div><div class="mt-1 text-xs" [class.text-rose-600]="capacity.overallocatedMembers>0" [class.text-slate-400]="!capacity.overallocatedMembers">{{capacity.overallocatedMembers}} members over capacity</div></article>
+      </div>
+      <div class="grid gap-5 xl:grid-cols-[1.5fr_1fr]">
+        <article class="rounded-2xl border bg-white p-6">
+          <h2 class="font-semibold">Portfolio health distribution</h2>
+          <p class="mt-1 text-sm text-slate-500">Project confidence bands derived from live imported work items.</p>
+          <div class="mt-6 grid grid-cols-3 gap-3 text-center">
+            <div class="rounded-xl bg-emerald-50 p-4"><div class="text-3xl font-bold text-emerald-700">{{summary.onTrack}}</div><div class="text-xs text-emerald-700">On track</div></div>
+            <div class="rounded-xl bg-amber-50 p-4"><div class="text-3xl font-bold text-amber-700">{{summary.atRisk}}</div><div class="text-xs text-amber-700">At risk</div></div>
+            <div class="rounded-xl bg-rose-50 p-4"><div class="text-3xl font-bold text-rose-700">{{summary.offTrack}}</div><div class="text-xs text-rose-700">Off track</div></div>
+          </div>
+          <p *ngIf="summary.noData" class="mt-4 text-xs text-slate-400">{{summary.noData}} projects have no imported delivery data yet.</p>
+          <div class="mt-6 space-y-4" *ngIf="projects.length">
+            <div *ngFor="let p of projects.slice(0, 5)">
+              <div class="mb-1.5 flex items-center justify-between text-sm"><span class="font-medium">{{p.name}}</span><span class="text-slate-500">{{p.progress}}%</span></div>
+              <div class="h-2 overflow-hidden rounded-full bg-slate-100"><div class="h-full rounded-full bg-indigo-500" [style.width.%]="p.progress"></div></div>
+            </div>
+          </div>
+          <p *ngIf="!projects.length" class="mt-6 rounded-xl bg-slate-50 p-4 text-sm text-slate-500">No projects yet. Create a project to start tracking delivery.</p>
+        </article>
+        <article class="rounded-2xl border bg-white p-6">
+          <div class="flex items-center justify-between"><h2 class="font-semibold">Attention items</h2><span class="text-xs text-slate-400">{{risks.length}} signals</span></div>
+          <div class="mt-4 space-y-3">
+            <div *ngFor="let r of risks.slice(0, 5)" class="rounded-xl border p-3">
+              <div class="flex items-center justify-between gap-2"><span class="text-xs font-semibold uppercase" [ngClass]="severityClass(r.severity)">{{r.severity}}</span><span class="text-[10px] font-semibold uppercase text-slate-400">{{r.type}}</span></div>
+              <div class="mt-2 text-sm font-semibold">{{r.title}}</div>
+              <p class="mt-1 text-xs text-slate-500">{{r.detail}}</p>
+            </div>
+            <p *ngIf="!risks.length" class="rounded-xl bg-slate-50 p-4 text-sm text-slate-500">No delivery risks detected.</p>
+          </div>
+        </article>
+      </div>
+    </ng-container>
+
+    <ng-container *ngIf="section()==='portfolio'">
+      <section class="overflow-hidden rounded-2xl border bg-white">
+        <div class="flex flex-wrap items-center justify-between gap-3 border-b p-5">
+          <div><h2 class="font-semibold">Project portfolio</h2><p class="mt-1 text-xs text-slate-500">Live progress, delivery confidence and ownership.</p></div>
+          <div class="flex flex-wrap gap-2">
+            <input [(ngModel)]="search" placeholder="Search projects…" class="rounded-lg border px-3 py-2 text-sm">
+            <select [(ngModel)]="statusFilter" class="rounded-lg border px-3 py-2 text-sm"><option value="ALL">All statuses</option><option>PLANNING</option><option>ACTIVE</option><option>AT_RISK</option><option>BLOCKED</option><option>COMPLETED</option><option>ARCHIVED</option></select>
+            <select [(ngModel)]="healthFilter" class="rounded-lg border px-3 py-2 text-sm"><option value="ALL">All health</option><option value="ON_TRACK">On track</option><option value="AT_RISK">At risk</option><option value="OFF_TRACK">Off track</option><option value="NO_DATA">No data</option></select>
+          </div>
+        </div>
+        <div class="overflow-x-auto"><table class="w-full min-w-[900px] text-left text-sm"><thead class="bg-slate-50 text-xs uppercase text-slate-500"><tr><th class="px-5 py-3">Project</th><th class="px-4 py-3">Status</th><th class="px-4 py-3">Owner</th><th class="px-4 py-3">Progress</th><th class="px-4 py-3">Confidence</th><th class="px-4 py-3">Blockers</th><th class="px-4 py-3">Target</th></tr></thead><tbody class="divide-y">
+          <tr *ngFor="let p of projects"><td class="px-5 py-4"><div class="font-semibold">{{p.name}}</div><div class="text-xs text-slate-400">{{p.key}} · {{p.completedMilestones}}/{{p.milestoneCount}} milestones</div></td><td class="px-4 py-4">{{p.status}}</td><td class="px-4 py-4 text-slate-500">{{p.owner}}</td><td class="px-4 py-4"><div class="flex items-center gap-2"><div class="h-1.5 w-20 rounded-full bg-slate-100"><div class="h-1.5 rounded-full bg-indigo-500" [style.width.%]="p.progress"></div></div><span class="text-xs">{{p.progress}}%</span></div></td><td class="px-4 py-4"><span class="rounded-full px-2 py-1 text-xs font-semibold" [ngClass]="healthClass(p.health)">{{p.health.replace('_',' ')}}</span> <b class="ml-1">{{p.healthScore === null ? '—' : p.healthScore + '%'}}</b></td><td class="px-4 py-4">{{p.blockerCount}}</td><td class="px-4 py-4 text-slate-500">{{p.targetDate ? (p.targetDate | date:'mediumDate') : '—'}}</td></tr>
+          <tr *ngIf="!projects.length"><td colspan="7" class="p-10 text-center text-sm text-slate-500">No projects match these filters.</td></tr>
+        </tbody></table></div>
+      </section>
+    </ng-container>
+
+    <ng-container *ngIf="section()==='health'">
+      <div class="grid gap-5 xl:grid-cols-2">
+        <section class="overflow-hidden rounded-2xl border bg-white"><div class="border-b p-5"><h2 class="font-semibold">Top blockers</h2><p class="mt-1 text-xs text-slate-500">{{delivery.openBlockers}} open blockers · {{delivery.ageingBlockers}} ageing 5+ days</p></div><div class="divide-y"><a *ngFor="let b of blockers" [href]="b.externalUrl" target="_blank" rel="noopener noreferrer" class="block p-4 hover:bg-slate-50"><div class="flex items-start justify-between gap-3"><div class="min-w-0"><div class="text-xs font-semibold text-indigo-600">{{b.projectKey || 'Unmapped'}} · {{b.externalId}}</div><div class="mt-1 text-sm font-semibold">{{b.title}}</div><div class="mt-1 text-xs text-slate-500">{{b.assigneeName || 'Unassigned'}} · {{b.status}}</div></div><span class="shrink-0 rounded-full bg-rose-50 px-2 py-1 text-xs font-semibold text-rose-700">{{b.ageDays}}d</span></div></a><div *ngIf="!blockers.length" class="p-8 text-center text-sm text-slate-500">No blocked work items detected.</div></div></section>
+        <section class="overflow-hidden rounded-2xl border bg-white"><div class="border-b p-5"><h2 class="font-semibold">Top overdue work</h2><p class="mt-1 text-xs text-slate-500">{{delivery.overdueItems}} overdue work items</p></div><div class="divide-y"><a *ngFor="let b of overdue" [href]="b.externalUrl" target="_blank" rel="noopener noreferrer" class="block p-4 hover:bg-slate-50"><div class="flex items-start justify-between gap-3"><div class="min-w-0"><div class="text-xs font-semibold text-indigo-600">{{b.projectKey || 'Unmapped'}} · {{b.externalId}}</div><div class="mt-1 text-sm font-semibold">{{b.title}}</div><div class="mt-1 text-xs text-slate-500">{{b.assigneeName || 'Unassigned'}} · Due {{b.dueDate | date:'mediumDate'}}</div></div><span class="shrink-0 rounded-full bg-amber-50 px-2 py-1 text-xs font-semibold text-amber-700">Overdue</span></div></a><div *ngIf="!overdue.length" class="p-8 text-center text-sm text-slate-500">No overdue work items detected.</div></div></section>
+      </div>
+    </ng-container>
+
+    <ng-container *ngIf="section()==='capacity'">
+      <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <article class="rounded-2xl border bg-white p-5"><div class="text-sm text-slate-500">Active members</div><div class="mt-2 text-3xl font-bold">{{capacity.memberCount}}</div><div class="mt-1 text-xs text-slate-400">{{capacity.configuredProfiles}} configured profiles</div></article>
+        <article class="rounded-2xl border bg-white p-5"><div class="text-sm text-slate-500">Weekly capacity</div><div class="mt-2 text-3xl font-bold">{{capacity.currentCapacityHours}}h</div><div class="mt-1 text-xs text-slate-400">{{capacity.currentAvailableHours}}h available</div></article>
+        <article class="rounded-2xl border bg-white p-5"><div class="text-sm text-slate-500">Allocated this week</div><div class="mt-2 text-3xl font-bold">{{capacity.currentAllocatedHours}}h</div><div class="mt-1 text-xs text-slate-400">{{capacity.currentUtilization}}% utilisation</div></article>
+        <article class="rounded-2xl border bg-white p-5"><div class="text-sm text-slate-500">Overallocated members</div><div class="mt-2 text-3xl font-bold">{{capacity.overallocatedMembers}}</div><div class="mt-1 text-xs text-slate-400">Above 100% allocation</div></article>
+      </div>
+      <section class="rounded-2xl border bg-white p-5"><div class="border-b pb-4"><h2 class="font-semibold">Capacity forecast</h2><p class="mt-1 text-xs text-slate-500">Next {{weeks.length}} weeks of planned utilisation.</p></div><div class="mt-4 grid gap-3" [style.gridTemplateColumns]="'repeat(' + weeks.length + ', minmax(120px, 1fr))'"><div *ngFor="let w of weeks" class="rounded-xl bg-slate-50 p-3"><div class="text-xs font-semibold text-slate-600">{{w.label}}</div><div class="mt-2 text-xl font-bold">{{w.utilization}}%</div><div class="mt-1 text-[11px] text-slate-500">{{w.allocatedHours}}h / {{w.capacityHours}}h</div><div *ngIf="w.overallocatedMembers" class="mt-2 text-[11px] font-semibold text-rose-600">{{w.overallocatedMembers}} over capacity</div></div></div></section>
+      <section class="overflow-hidden rounded-2xl border bg-white"><div class="border-b p-5"><h2 class="font-semibold">Team workload snapshot</h2><p class="mt-1 text-xs text-slate-500">Current week allocation per active member.</p></div><div class="overflow-x-auto"><table class="w-full min-w-[760px] text-left text-sm"><thead class="bg-slate-50 text-xs uppercase text-slate-500"><tr><th class="px-5 py-3">Member</th><th class="px-4 py-3">Role</th><th class="px-4 py-3">Capacity</th><th class="px-4 py-3">Allocated</th><th class="px-4 py-3">Utilisation</th></tr></thead><tbody class="divide-y"><tr *ngFor="let m of members"><td class="px-5 py-4"><div class="font-semibold">{{m.displayName}}</div><div class="text-xs text-slate-400">{{m.title || m.email}}</div></td><td class="px-4 py-4">{{m.role}}</td><td class="px-4 py-4">{{m.weeklyCapacityHours}}h</td><td class="px-4 py-4">{{m.allocatedHours}}h</td><td class="px-4 py-4"><span class="rounded-full px-2 py-1 text-xs font-semibold" [ngClass]="m.utilization>100?'bg-rose-50 text-rose-700':m.utilization>=90?'bg-amber-50 text-amber-700':'bg-emerald-50 text-emerald-700'">{{m.utilization}}%</span></td></tr><tr *ngIf="!members.length"><td colspan="5" class="p-8 text-center text-sm text-slate-500">No active team members yet.</td></tr></tbody></table></div></section>
+    </ng-container>
+
+    <ng-container *ngIf="section()==='risks'">
+      <section class="overflow-hidden rounded-2xl border bg-white"><div class="border-b p-5"><h2 class="font-semibold">Portfolio risks</h2><p class="mt-1 text-xs text-slate-500">Combined project confidence, capacity pressure and open escalation signals.</p></div><div class="divide-y"><article *ngFor="let r of risks" class="flex items-start justify-between gap-3 p-4"><div><div class="text-sm font-semibold">{{r.title}}</div><p class="mt-1 text-xs text-slate-500">{{r.detail}}</p></div><div class="flex shrink-0 items-center gap-2"><span class="text-[10px] font-semibold uppercase text-slate-400">{{r.type}}</span><span class="rounded-full px-2 py-1 text-xs font-semibold" [ngClass]="severityClass(r.severity)">{{r.severity}}</span></div></article><div *ngIf="!risks.length" class="p-8 text-center text-sm text-slate-500">No portfolio risks detected.</div></div></section>
+    </ng-container>
+
+    <div class="grid gap-5 xl:grid-cols-2">
+      <section class="rounded-2xl border bg-white p-5">
+        <h2 class="font-semibold">Saved views</h2>
+        <p class="mt-1 text-xs text-slate-500">Save the current section and filters for quick access.</p>
+        <form (ngSubmit)="saveView()" class="mt-4 grid gap-2 sm:grid-cols-[1fr_170px_auto]">
+          <input [(ngModel)]="viewForm.name" name="viewName" placeholder="View name" maxlength="80" required class="rounded-lg border px-3 py-2 text-sm">
+          <select [(ngModel)]="viewForm.reportType" name="viewType" class="rounded-lg border px-3 py-2 text-sm"><option value="PORTFOLIO">Portfolio</option><option value="DELIVERY_HEALTH">Delivery health</option><option value="TEAM_CAPACITY">Team capacity</option><option value="RISKS">Risks</option></select>
+          <button [disabled]="saving()" class="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white">Save view</button>
+          <label class="flex items-center gap-2 text-xs text-slate-500 sm:col-span-3"><input type="checkbox" [(ngModel)]="viewForm.isShared" name="isShared"> Visible to the whole workspace</label>
+        </form>
+        <div class="mt-4 divide-y rounded-xl border">
+          <div *ngFor="let v of views()" class="flex items-center justify-between gap-3 p-3">
+            <div class="min-w-0"><div class="truncate text-sm font-semibold">{{v.name}}</div><div class="text-xs text-slate-400">{{v.reportType.replace('_',' ')}} · {{v.isShared ? 'shared' : 'private'}}</div></div>
+            <div class="flex shrink-0 gap-3"><button (click)="applyView(v)" class="text-xs font-semibold text-indigo-600">Apply</button><button (click)="removeView(v)" class="text-xs font-semibold text-rose-600">Delete</button></div>
+          </div>
+          <p *ngIf="!views().length" class="p-4 text-center text-sm text-slate-500">No saved views yet.</p>
+        </div>
+      </section>
+      <section class="rounded-2xl border bg-white p-5">
+        <div class="flex items-start justify-between gap-3">
+          <div><h2 class="font-semibold">Scheduled reports</h2><p class="mt-1 text-xs text-slate-500">Store cadence and recipients. Email delivery is a follow-on integration.</p></div>
+          <button (click)="openSchedule()" class="shrink-0 rounded-lg bg-indigo-600 px-3 py-2 text-xs font-semibold text-white">＋ Schedule</button>
+        </div>
+        <div class="mt-4 divide-y rounded-xl border">
+          <div *ngFor="let s of schedules()" class="flex items-center justify-between gap-3 p-3">
+            <div class="min-w-0"><div class="truncate text-sm font-semibold">{{s.name}}</div><div class="text-xs text-slate-400">{{s.reportType.replace('_',' ')}} · {{s.frequency}} · next run {{s.nextRunAt | date:'mediumDate'}}</div><div class="truncate text-xs text-slate-400">{{s.recipients.join(', ')}}</div></div>
+            <div class="flex shrink-0 items-center gap-3"><span class="rounded-full px-2 py-1 text-[10px] font-semibold" [ngClass]="s.enabled?'bg-emerald-50 text-emerald-700':'bg-slate-100 text-slate-500'">{{s.enabled ? 'Active' : 'Paused'}}</span><button (click)="toggleSchedule(s)" class="text-xs font-semibold text-indigo-600">{{s.enabled ? 'Pause' : 'Enable'}}</button><button (click)="removeSchedule(s)" class="text-xs font-semibold text-rose-600">Delete</button></div>
+          </div>
+          <p *ngIf="!schedules().length" class="p-4 text-center text-sm text-slate-500">No scheduled reports yet.</p>
+        </div>
+      </section>
+    </div>
+  </ng-container>
+
+  <div *ngIf="scheduleOpen()" class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4">
+    <form (ngSubmit)="saveSchedule()" class="w-full max-w-lg space-y-4 rounded-2xl bg-white p-6">
+      <div class="flex items-center justify-between"><h2 class="text-xl font-bold">Schedule report</h2><button type="button" (click)="scheduleOpen.set(false)">✕</button></div>
+      <label class="block text-sm font-medium">Report name<input [(ngModel)]="scheduleForm.name" name="scheduleName" maxlength="120" required class="mt-1 w-full rounded-lg border px-3 py-2"></label>
+      <div class="grid grid-cols-2 gap-3">
+        <label class="block text-sm font-medium">Report<select [(ngModel)]="scheduleForm.reportType" name="scheduleType" class="mt-1 w-full rounded-lg border px-3 py-2"><option value="PORTFOLIO">Portfolio</option><option value="DELIVERY_HEALTH">Delivery health</option><option value="TEAM_CAPACITY">Team capacity</option><option value="RISKS">Risks</option></select></label>
+        <label class="block text-sm font-medium">Frequency<select [(ngModel)]="scheduleForm.frequency" name="frequency" class="mt-1 w-full rounded-lg border px-3 py-2"><option value="DAILY">Daily</option><option value="WEEKLY">Weekly</option><option value="MONTHLY">Monthly</option></select></label>
+      </div>
+      <label class="block text-sm font-medium">Recipients (comma-separated emails)<input [(ngModel)]="scheduleForm.recipients" name="recipients" placeholder="lead@company.com, pmo@company.com" required class="mt-1 w-full rounded-lg border px-3 py-2"></label>
+      <p class="text-xs text-slate-500">The schedule stores the recipient list and next run time. Email delivery is a follow-on integration.</p>
+      <div class="flex justify-end gap-2"><button type="button" (click)="scheduleOpen.set(false)" class="rounded-lg border px-4 py-2">Cancel</button><button [disabled]="saving()" class="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white">Create schedule</button></div>
+    </form>
+  </div>
+</section>
