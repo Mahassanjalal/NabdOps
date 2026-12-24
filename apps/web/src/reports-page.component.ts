@@ -3,9 +3,10 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { OrganizationsService } from './organizations.service';
 import { ReportsService } from './reports.service';
+import { I18nService } from './i18n.service';
 @Component({ selector: 'nabops-reports-page', standalone: true, imports: [CommonModule, FormsModule], templateUrl: './reports-page.component.html' })
 export class ReportsPageComponent implements OnInit {
-  orgs = inject(OrganizationsService); api = inject(ReportsService); Math = Math;
+  orgs = inject(OrganizationsService); api = inject(ReportsService); i18n = inject(I18nService); Math = Math;
   data = signal<any>(null); loading = signal(false); error = signal(''); notice = signal('');
   views = signal<any[]>([]); schedules = signal<any[]>([]);
   section = signal('overview'); saving = signal(false); scheduleOpen = signal(false);
