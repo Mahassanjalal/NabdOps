@@ -4,6 +4,7 @@ import { HttpClient } from '@angular/common/http';
 export class DeliveryHealthService {
   private http = inject(HttpClient);
   overview(orgId: string) { return this.http.get<any>(`/api/organizations/${orgId}/delivery-health`); }
+  anomalies(orgId: string) { return this.http.get<any>(`/api/organizations/${orgId}/delivery-health/anomalies`); }
   createEscalation(orgId: string, body: any) { return this.http.post<any>(`/api/organizations/${orgId}/delivery-health/escalations`, body); }
   updateEscalation(orgId: string, id: string, body: any) { return this.http.patch<any>(`/api/organizations/${orgId}/delivery-health/escalations/${id}`, body); }
   addDependency(orgId: string, body: any) { return this.http.post<any>(`/api/organizations/${orgId}/delivery-health/dependencies`, body); }
