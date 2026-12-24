@@ -1,0 +1,90 @@
+<section class="space-y-6">
+  <div class="flex flex-wrap items-end justify-between gap-4">
+    <div>
+      <div class="text-sm font-semibold text-indigo-600">{{ i18n.t('assistant.kicker') }}</div>
+      <h1 class="mt-1 text-3xl font-bold">{{ i18n.t('assistant.title') }}</h1>
+      <p class="mt-2 max-w-3xl text-slate-500">{{ i18n.t('assistant.desc') }}</p>
+    </div>
+    <div class="rounded-xl border bg-white px-3 py-2 text-xs text-slate-500">
+      <div class="font-semibold" [class.text-emerald-700]="meta()?.aiProviderConfigured" [class.text-slate-500]="!meta()?.aiProviderConfigured">{{ meta()?.aiProviderConfigured ? i18n.t('assistant.aiProvider') : i18n.t('assistant.localEngine') }}</div>
+      <div *ngIf="meta()" class="mt-0.5">{{ i18n.t('assistant.permission') }}: {{ meta().role }}<span *ngIf="!meta().canApproveActions"> · {{ i18n.t('assistant.noPermission') }}</span></div>
+    </div>
+  </div>
+
+  <div *ngIf="error()" class="rounded-xl bg-rose-50 p-3 text-sm text-rose-700">{{error()}}</div>
+  <div *ngIf="notice()" class="rounded-xl bg-emerald-50 p-3 text-sm text-emerald-700">{{notice()}}</div>
+
+  <div class="grid gap-5 xl:grid-cols-[1.6fr_1fr]">
+    <section class="rounded-2xl border bg-white p-5">
+      <form (ngSubmit)="ask()" class="flex flex-col gap-2 sm:flex-row">
+        <input [(ngModel)]="question" name="question" maxlength="1000" [placeholder]="i18n.t('assistant.placeholder')" class="flex-1 rounded-xl border px-3 py-2.5 text-sm">
+        <button [disabled]="asking() || question.trim().length<2" class="rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white disabled:opacity-50">{{ asking() ? i18n.t('assistant.thinking') : i18n.t('assistant.ask') }}</button>
+      </form>
+      <div class="mt-4">
+        <div class="text-xs font-semibold uppercase text-slate-400">{{ i18n.t('assistant.suggestions') }}</div>
+        <div class="mt-2 flex flex-wrap gap-2">
+          <button *ngFor="let s of meta()?.suggestions" type="button" (click)="ask(s)" [disabled]="asking()" class="rounded-full border px-3 py-1.5 text-xs text-slate-600 hover:bg-slate-50">{{s}}</button>
+        </div>
+      </div>
+
+      <div class="mt-6 space-y-5">
+        <article *ngFor="let m of messages()" class="rounded-2xl border p-4">
+          <div class="text-xs font-semibold text-slate-400">You asked</div>
+          <div class="mt-1 text-sm font-semibold">{{m.question}}</div>
+          <div class="mt-3 whitespace-pre-line text-sm leading-6 text-slate-700">{{m.answer}}</div>
+          <div class="mt-3 flex flex-wrap items-center gap-2 text-[11px] text-slate-400">
+            <span class="rounded-full bg-slate-100 px-2 py-0.5 font-semibold text-slate-600">{{ m.generatedBy === 'llm' ? i18n.t('assistant.llm') : i18n.t('assistant.grounded') }}</span>
+            <span>{{m.generatedAt | date:'short'}} · {{m.evidenceCount}} workspace records checked</span>
+          </div>
+          <div *ngIf="m.citations?.length" class="mt-4">
+            <div class="text-xs font-semibold uppercase text-slate-400">{{ i18n.t('assistant.evidence') }}</div>
+            <div class="mt-2 space-y-2">
+              <div *ngFor="let c of m.citations" class="rounded-xl bg-slate-50 p-3 text-xs">
+                <div class="flex items-center justify-between gap-2"><span class="font-bold text-indigo-600">[{{c.id}}]</span><span class="uppercase text-slate-400">{{c.kind}}</span></div>
+                <div class="mt-1 font-semibold">{{c.title}}</div>
+                <div class="mt-1 text-slate-500">{{c.detail}}</div>
+                <a *ngIf="c.url" [href]="c.url" target="_blank" rel="noopener noreferrer" class="mt-1 inline-block font-semibold text-indigo-600">Open source ↗</a>
+              </div>
+            </div>
+          </div>
+          <div *ngIf="m.proposedAction" class="mt-4 rounded-xl border border-indigo-100 bg-indigo-50/50 p-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <div class="text-xs font-semibold uppercase text-indigo-600">{{ i18n.t('assistant.proposed') }}</div>
+                <div class="mt-1 text-sm font-semibold">{{m.proposedAction.summary}}</div>
+                <div class="mt-1 text-xs text-slate-500">{{m.proposedAction.actionType.replace('_',' ')}} · {{m.proposedAction.status}}</div>
+              </div>
+              <div class="flex gap-2" *ngIf="m.proposedAction.status === 'PENDING'">
+                <button (click)="approve(m.proposedAction)" class="rounded-lg bg-indigo-600 px-3 py-2 text-xs font-semibold text-white">{{ i18n.t('assistant.approve') }}</button>
+                <button (click)="reject(m.proposedAction)" class="rounded-lg border px-3 py-2 text-xs font-semibold">{{ i18n.t('assistant.reject') }}</button>
+              </div>
+            </div>
+          </div>
+          <p *ngIf="m.note" class="mt-3 text-xs text-slate-500">{{m.note}}</p>
+        </article>
+        <p *ngIf="!messages().length" class="rounded-xl bg-slate-50 p-6 text-center text-sm text-slate-500">Ask a question or choose a suggestion to see grounded, cited answers.</p>
+      </div>
+    </section>
+
+    <section class="rounded-2xl border bg-white p-5">
+      <h2 class="font-semibold">{{ i18n.t('assistant.actions') }}</h2>
+      <p class="mt-1 text-xs text-slate-500">Actions proposed by the assistant never run until an owner, admin or manager approves them.</p>
+      <div class="mt-4 divide-y rounded-xl border">
+        <article *ngFor="let a of actions()" class="p-3">
+          <div class="flex items-start justify-between gap-2">
+            <div class="min-w-0">
+              <div class="text-sm font-semibold">{{a.summary}}</div>
+              <div class="mt-1 text-xs text-slate-400">{{a.actionType.replace('_',' ')}} · {{a.createdAt | date:'short'}}</div>
+            </div>
+            <span class="shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold" [ngClass]="statusClass(a.status)">{{a.status}}</span>
+          </div>
+          <div *ngIf="a.status === 'PENDING' && meta()?.canApproveActions" class="mt-2 flex gap-2">
+            <button (click)="approve(a)" class="rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white">{{ i18n.t('assistant.approve') }}</button>
+            <button (click)="reject(a)" class="rounded-lg border px-3 py-1.5 text-xs font-semibold">{{ i18n.t('assistant.reject') }}</button>
+          </div>
+        </article>
+        <p *ngIf="!actions().length" class="p-4 text-center text-sm text-slate-500">{{ i18n.t('assistant.noActions') }}</p>
+      </div>
+    </section>
+  </div>
+</section>
