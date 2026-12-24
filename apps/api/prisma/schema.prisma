@@ -98,6 +98,7 @@ model Organization {
   allocationRequests AllocationRequest[]
   statusDrafts StatusDraft[]
   shareLinks StakeholderShareLink[]
+  reportSnapshots ReportSnapshot[]
 }
 model Membership {
   id String @id @default(cuid())
@@ -428,6 +429,19 @@ model ReportScheduleRun {
   completedAt DateTime?
   schedule ReportSchedule @relation(fields: [scheduleId], references: [id], onDelete: Cascade)
   @@index([scheduleId, startedAt])
+}
+
+model ReportSnapshot {
+  id             String   @id @default(cuid())
+  organizationId String
+  reportType     String   @default("PORTFOLIO")
+  fileName       String
+  byteSize       Int
+  content        Bytes
+  createdById    String
+  createdAt      DateTime @default(now())
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  @@index([organizationId, createdAt])
 }
 
 model AssistantAction {

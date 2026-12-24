@@ -9,7 +9,7 @@ export class ReportsPageComponent implements OnInit {
   orgs = inject(OrganizationsService); api = inject(ReportsService); i18n = inject(I18nService); Math = Math;
   data = signal<any>(null); loading = signal(false); error = signal(''); notice = signal('');
   views = signal<any[]>([]); schedules = signal<any[]>([]);
-  drafts = signal<any[]>([]); shares = signal<any[]>([]);
+  drafts = signal<any[]>([]); shares = signal<any[]>([]); snapshots = signal<any[]>([]);
   draftOpen = signal(false); generating = signal(false);
   draftForm: any = { id: '', title: '', body: '', projectId: '', periodStart: '', periodEnd: '', status: 'DRAFT', evidence: [] };
   shareForm: any = { label: '', reportType: 'PORTFOLIO', expiresInDays: 30 };
@@ -40,7 +40,36 @@ export class ReportsPageComponent implements OnInit {
     this.api.schedules(orgId).subscribe({ next: rows => this.schedules.set(rows), error: () => {} });
     this.api.statusDrafts(orgId).subscribe({ next: rows => this.drafts.set(rows || []), error: () => {} });
     this.api.shares(orgId).subscribe({ next: rows => this.shares.set(rows || []), error: () => {} });
+    this.api.snapshots(orgId).subscribe({ next: rows => this.snapshots.set(rows || []), error: () => {} });
   }
+  get activeReportType() { return this.sections.find(s => s.key === this.section())?.reportType || 'PORTFOLIO'; }
+  createSnapshot() {
+    const org = this.orgs.active(); if (!org) return;
+    this.saving.set(true); this.error.set('');
+    this.api.createSnapshot(org.id, this.activeReportType).subscribe({
+      next: snapshot => {
+        this.saving.set(false);
+        this.notice.set(`PDF snapshot created: ${snapshot.fileName}`);
+        this.api.snapshots(org.id).subscribe(rows => this.snapshots.set(rows || []));
+        this.downloadSnapshot(snapshot);
+      },
+      error: e => { this.saving.set(false); this.error.set(e.error?.message || 'Could not create the PDF snapshot'); }
+    });
+  }
+  downloadSnapshot(row: any) {
+    const org = this.orgs.active(); if (!org) return;
+    this.api.snapshotFile(org.id, row.id).subscribe({
+      next: file => {
+        const bytes = Uint8Array.from(atob(file.content), char => char.charCodeAt(0));
+        const url = URL.createObjectURL(new Blob([bytes], { type: file.mimeType }));
+        const link = document.createElement('a');
+        link.href = url; link.download = file.filename; link.click();
+        URL.revokeObjectURL(url);
+      },
+      error: e => this.error.set(e.error?.message || 'Could not download the PDF snapshot')
+    });
+  }
+  fileSize(bytes: number) { return `${Math.max(1, Math.round(bytes / 1024))} KB`; }
   private daysAgo(days: number) { const d = new Date(); d.setDate(d.getDate() - days); return d.toISOString().slice(0, 10); }
   openDraft() {
     this.draftForm = { id: '', title: '', body: '', projectId: '', periodStart: this.daysAgo(6), periodEnd: new Date().toISOString().slice(0, 10), status: 'DRAFT', evidence: [] };

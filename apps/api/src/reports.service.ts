@@ -6,6 +6,7 @@ import { DeliveryHealthService } from './delivery-health.service';
 import { TeamCapacityService } from './team-capacity.service';
 import { CreateReportScheduleDto, CreateReportViewDto, UpdateReportScheduleDto, UpdateReportViewDto } from './reports.dto';
 import { EmailService } from './email.service';
+import { renderReportPdf, ReportBlock } from './pdf-report';
 
 @Injectable()
 export class ReportsService implements OnModuleInit, OnModuleDestroy {
@@ -142,6 +143,128 @@ export class ReportsService implements OnModuleInit, OnModuleDestroy {
     }
     const stamp = new Date().toISOString().slice(0, 10);
     return { filename: `nabdops-${type}-${stamp}.csv`, mimeType: 'text/csv; charset=utf-8', content: this.csv(rows) };
+  }
+
+  private snapshotType(value?: string) {
+    const type = String(value || 'PORTFOLIO').toUpperCase();
+    return ['PORTFOLIO', 'DELIVERY_HEALTH', 'TEAM_CAPACITY', 'RISKS'].includes(type) ? type : 'PORTFOLIO';
+  }
+
+  private snapshotBlocks(type: string, exec: any): ReportBlock[] {
+    const table = (columns: string[], rows: any[][]) => ({ kind: 'table' as const, columns, rows });
+    if (type === 'DELIVERY_HEALTH') {
+      return [
+        { kind: 'text', text: `${exec.delivery.openBlockers} open blockers, ${exec.delivery.ageingBlockers} ageing five days or more, ${exec.delivery.overdueItems} overdue work items and ${exec.delivery.openEscalations} open escalations.` },
+        { kind: 'stats', items: [
+          { label: 'Open blockers', value: String(exec.delivery.openBlockers) },
+          { label: 'Ageing 5+ days', value: String(exec.delivery.ageingBlockers) },
+          { label: 'Overdue work', value: String(exec.delivery.overdueItems) },
+          { label: 'Open escalations', value: String(exec.delivery.openEscalations) }
+        ] },
+        { kind: 'heading', text: 'Top blockers' },
+        ...(exec.blockers.length
+          ? [table(['Project', 'Key', 'Title', 'Assignee', 'Age days'], exec.blockers.slice(0, 20).map((row: any) => [row.projectKey || 'Unmapped', row.externalId, row.title, row.assigneeName || 'Unassigned', `${row.ageDays}d`]))]
+          : [{ kind: 'text' as const, text: 'No blocked work items detected.' }]),
+        { kind: 'heading', text: 'Top overdue work' },
+        ...(exec.overdueItems.length
+          ? [table(['Project', 'Key', 'Title', 'Assignee', 'Due'], exec.overdueItems.slice(0, 20).map((row: any) => [row.projectKey || 'Unmapped', row.externalId, row.title, row.assigneeName || 'Unassigned', row.dueDate ? new Date(row.dueDate).toISOString().slice(0, 10) : '-']))]
+          : [{ kind: 'text' as const, text: 'No overdue work items detected.' }])
+      ];
+    }
+    if (type === 'TEAM_CAPACITY') {
+      return [
+        { kind: 'text', text: `${exec.capacity.summary.memberCount} active members. This week ${exec.capacity.summary.currentAllocatedHours}h is allocated against ${exec.capacity.summary.currentCapacityHours}h of capacity.` },
+        { kind: 'stats', items: [
+          { label: 'Active members', value: String(exec.capacity.summary.memberCount) },
+          { label: 'Capacity this week', value: `${exec.capacity.summary.currentCapacityHours}h` },
+          { label: 'Allocated this week', value: `${exec.capacity.summary.currentAllocatedHours}h` },
+          { label: 'Utilisation', value: `${exec.capacity.summary.currentUtilization}%` }
+        ] },
+        { kind: 'heading', text: 'Weekly utilisation' },
+        { kind: 'bars', items: exec.capacity.weeks.map((week: any) => ({ label: week.label, value: week.utilization, caption: `${week.allocatedHours}h / ${week.capacityHours}h` })) },
+        { kind: 'heading', text: 'Team workload' },
+        ...(exec.members.length
+          ? [table(['Member', 'Role', 'Capacity', 'Allocated', 'Utilisation'], exec.members.map((member: any) => [member.displayName, member.role, `${member.weeklyCapacityHours}h`, `${member.allocatedHours}h`, `${member.utilization}%`]))]
+          : [{ kind: 'text' as const, text: 'No active team members yet.' }])
+      ];
+    }
+    if (type === 'RISKS') {
+      return [
+        { kind: 'text', text: 'Combined signals from project delivery health, team capacity and open escalations.' },
+        { kind: 'heading', text: 'Signals' },
+        ...(exec.risks.length
+          ? [table(['Severity', 'Type', 'Signal', 'Detail'], exec.risks.map((risk: any) => [risk.severity, risk.type, risk.title, risk.detail]))]
+          : [{ kind: 'text' as const, text: 'No material delivery risks detected.' }])
+      ];
+    }
+    return [
+      { kind: 'text', text: `${exec.portfolio.projectCount} projects in the portfolio. ${exec.portfolio.onTrack} on track, ${exec.portfolio.atRisk} at risk and ${exec.portfolio.offTrack} off track. Average progress is ${exec.portfolio.averageProgress}%.` },
+      { kind: 'stats', items: [
+        { label: 'Active projects', value: String(exec.portfolio.activeProjects) },
+        { label: 'Average progress', value: `${exec.portfolio.averageProgress}%` },
+        { label: 'Delivery score', value: exec.delivery.averageConfidence === null || exec.delivery.averageConfidence === undefined ? 'n/a' : `${exec.delivery.averageConfidence}%` },
+        { label: 'Open blockers', value: String(exec.delivery.openBlockers) }
+      ] },
+      { kind: 'heading', text: 'Projects' },
+      ...(exec.projects.length
+        ? [table(['Project', 'Status', 'Progress', 'Score', 'Blockers', 'Target'], exec.projects.map((project: any) => [
+          project.name,
+          String(project.status).replace('_', ' '),
+          `${project.progress}%`,
+          project.healthScore === null ? '-' : `${project.healthScore}%`,
+          String(project.blockerCount),
+          project.targetDate ? new Date(project.targetDate).toISOString().slice(0, 10) : '-'
+        ]))]
+        : [{ kind: 'text' as const, text: 'No projects in this workspace yet.' }]),
+      { kind: 'heading', text: 'Top risks' },
+      ...(exec.risks.length
+        ? [{ kind: 'bullets' as const, items: exec.risks.slice(0, 8).map((risk: any) => `${risk.severity}: ${risk.title}. ${risk.detail}`) }]
+        : [{ kind: 'text' as const, text: 'No material delivery risks detected.' }])
+    ];
+  }
+
+  async createSnapshot(orgId: string, user: any, typeValue?: string) {
+    await this.access(orgId, user.id);
+    const type = this.snapshotType(typeValue);
+    const [exec, org, creator] = await Promise.all([
+      this.executive(orgId, user),
+      this.db.organization.findUnique({ where: { id: orgId }, select: { name: true } }),
+      this.db.user.findUnique({ where: { id: user.id }, select: { displayName: true } })
+    ]);
+    const labels: Record<string, string> = { PORTFOLIO: 'Portfolio report', DELIVERY_HEALTH: 'Delivery health report', TEAM_CAPACITY: 'Team capacity report', RISKS: 'Risk report' };
+    const generatedAt = new Date();
+    const pdf = renderReportPdf({
+      title: `${labels[type]} - ${org?.name || 'Workspace'}`,
+      subtitle: 'Snapshot of live workspace data',
+      meta: [
+        `Generated ${generatedAt.toISOString().slice(0, 16).replace('T', ' ')} UTC`,
+        `By ${creator?.displayName || 'Workspace member'}`,
+        `${exec.portfolio.projectCount} projects tracked`
+      ],
+      blocks: this.snapshotBlocks(type, exec),
+      footer: 'NabdOps delivery intelligence. Every chart comes from the same live data as the app.'
+    });
+    const fileName = `nabdops-${type.toLowerCase().replace('_', '-')}-snapshot-${generatedAt.toISOString().slice(0, 10)}.pdf`;
+    const row = await this.db.reportSnapshot.create({ data: { organizationId: orgId, reportType: type, fileName, byteSize: pdf.length, content: pdf, createdById: user.id } });
+    await this.audit(orgId, user.id, 'report.snapshot.created', 'report_snapshot', row.id, { reportType: type, byteSize: pdf.length });
+    return { id: row.id, reportType: type, fileName, byteSize: pdf.length, createdAt: row.createdAt };
+  }
+
+  async snapshots(orgId: string, user: any) {
+    await this.access(orgId, user.id);
+    return this.db.reportSnapshot.findMany({
+      where: { organizationId: orgId },
+      orderBy: { createdAt: 'desc' },
+      take: 20,
+      select: { id: true, reportType: true, fileName: true, byteSize: true, createdAt: true, createdById: true }
+    });
+  }
+
+  async snapshotFile(orgId: string, user: any, id: string) {
+    await this.access(orgId, user.id);
+    const row = await this.db.reportSnapshot.findFirst({ where: { id, organizationId: orgId } });
+    if (!row) throw new NotFoundException('Report snapshot not found');
+    return { filename: row.fileName, mimeType: 'application/pdf', content: Buffer.from(row.content).toString('base64') };
   }
 
   async views(orgId: string, user: any) {

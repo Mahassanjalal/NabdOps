@@ -36,6 +36,8 @@ The `screenshots/` folder contains captures of the running application.
 - Sprint commitments against real capacity: ![Sprint commitments](screenshots/capacity-sprints.png)
 - Allocation approval queue: ![Allocation approvals](screenshots/allocation-approvals.png)
 - Status drafts and stakeholder links: ![Reports communication](screenshots/reports-communication.png)
+- PDF report snapshots: ![PDF snapshots](screenshots/report-pdf-snapshots.png)
+- Portfolio PDF snapshot with charts: ![Portfolio PDF](screenshots/report-pdf-snapshot-portfolio.png)
 - Read-only stakeholder report: ![Shared report](screenshots/shared-report.png)
 - Dashboard in dark mode: ![Dashboard dark](screenshots/dashboard-dark.png)
 
