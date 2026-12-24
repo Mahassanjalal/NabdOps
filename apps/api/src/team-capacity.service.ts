@@ -346,6 +346,22 @@ export class TeamCapacityService {
     if (end < start) return 0;
     return this.workdays(start, end);
   }
+  private timeOffWorkdays(entries: any[], start: Date, end: Date) {
+    const days = new Set<string>();
+    for (const entry of entries) {
+      const from = new Date(Math.max(new Date(entry.startDate).getTime(), start.getTime()));
+      const to = new Date(Math.min(new Date(entry.endDate).getTime(), end.getTime()));
+      if (to < from) continue;
+      const cursor = new Date(Date.UTC(from.getUTCFullYear(), from.getUTCMonth(), from.getUTCDate()));
+      const last = new Date(Date.UTC(to.getUTCFullYear(), to.getUTCMonth(), to.getUTCDate()));
+      while (cursor <= last) {
+        const day = cursor.getUTCDay();
+        if (day !== 0 && day !== 6) days.add(cursor.toISOString().slice(0, 10));
+        cursor.setUTCDate(cursor.getUTCDate() + 1);
+      }
+    }
+    return days.size;
+  }
   async sprints(orgId: string, user: any, fromValue?: string, toValue?: string) {
     await this.access(orgId, user.id);
     const from = fromValue && !Number.isNaN(Date.parse(fromValue)) ? new Date(fromValue) : new Date(Date.now() - 14 * DAY);
@@ -365,7 +381,6 @@ export class TeamCapacityService {
       this.db.capacityAllocation.findMany({ where: { organizationId: orgId, startDate: { lte: to }, endDate: { gte: from } } })
     ]);
     const memberById = new Map(members.map(member => [member.id, member]));
-    const today = new Date();
     const rows = sprints.map(sprint => {
       const totalDays = this.workdays(sprint.startDate, sprint.endDate);
       const committedByMember = new Map(sprint.commitments.map(commitment => [commitment.membershipId, commitment]));
@@ -375,17 +390,16 @@ export class TeamCapacityService {
         .map(allocation => allocation.membershipId);
       const memberIds = new Set<string>([...committedByMember.keys(), ...assignedMembers]);
       const membersOfSprint = [...memberIds]
-        .filter(id => memberById.has(id))
+        .filter(id => memberById.has(id) && memberById.get(id)!.user.isActive)
         .map(id => {
           const member = memberById.get(id)!;
           const weeklyCapacity = member.capacityProfile?.weeklyCapacityHours ?? 40;
-          const ptoDays = ptoEntries
-            .filter(entry => entry.membershipId === id)
-            .reduce((sum, entry) => sum + this.overlapWorkdays(entry.startDate, entry.endDate, sprint.startDate, sprint.endDate), 0);
-          const capacityHours = Math.max(0, Math.round((weeklyCapacity / 5) * totalDays - ptoDays * 8));
+          const dailyHours = weeklyCapacity / 5;
+          const ptoDays = this.timeOffWorkdays(ptoEntries.filter(entry => entry.membershipId === id), sprint.startDate, sprint.endDate);
+          const capacityHours = Math.max(0, Math.round(dailyHours * (totalDays - ptoDays) * 10) / 10);
           const allocatedHours = Math.round(allocations
             .filter(allocation => allocation.membershipId === id && allocation.projectId === sprint.projectId)
-            .reduce((sum, allocation) => sum + (allocation.weeklyHours / 5) * this.overlapWorkdays(allocation.startDate, allocation.endDate, sprint.startDate, sprint.endDate), 0) * 10) / 10;
+            .reduce((sum, allocation) => sum + dailyHours * this.overlapWorkdays(allocation.startDate, allocation.endDate, sprint.startDate, sprint.endDate), 0) * 10) / 10;
           const committedHours = Math.round((committedByMember.get(id)?.committedHours || 0) * 10) / 10;
           return {
             membershipId: id, displayName: member.user.displayName, email: member.user.email, isActive: member.user.isActive,
@@ -409,7 +423,6 @@ export class TeamCapacityService {
         remainingHours: Math.round((capacityHours - committedHours) * 10) / 10,
         coverage: capacityHours ? Math.round(committedHours / capacityHours * 100) : (committedHours ? 100 : 0),
         overCommittedMembers: membersOfSprint.filter(member => member.overCommitted).length,
-        phase: today < new Date(sprint.startDate) ? 'UPCOMING' : today > new Date(sprint.endDate) ? 'CLOSED' : 'ACTIVE',
         members: membersOfSprint
       };
     });
@@ -417,13 +430,10 @@ export class TeamCapacityService {
       generatedAt: new Date().toISOString(),
       summary: {
         sprintCount: rows.length,
-        activeSprints: rows.filter(sprint => sprint.phase === 'ACTIVE').length,
-        committedHours: Math.round(rows.reduce((sum, sprint) => sum + sprint.committedHours, 0) * 10) / 10,
-        capacityHours: Math.round(rows.reduce((sum, sprint) => sum + sprint.capacityHours, 0) * 10) / 10,
-        overCommittedMembers: rows.reduce((sum, sprint) => sum + sprint.overCommittedMembers, 0)
+        activeSprints: rows.filter(sprint => sprint.status === 'ACTIVE').length,
+        committedHours: Math.round(rows.reduce((sum, sprint) => sum + sprint.committedHours, 0) * 10) / 10
       },
-      sprints: rows,
-      projects: await this.db.project.findMany({ where: { organizationId: orgId, status: { not: 'ARCHIVED' } }, select: { id: true, name: true, key: true }, orderBy: { name: 'asc' } })
+      sprints: rows
     };
   }
   private async validateSprint(orgId: string, body: any, existing?: any) {
@@ -508,6 +518,10 @@ export class TeamCapacityService {
       if (!target) throw new NotFoundException('Allocation to change was not found');
       if (target.membershipId !== body.membershipId) throw new BadRequestException('The requested member does not match the allocation');
     }
+    const pending = await this.db.allocationRequest.findFirst({
+      where: { organizationId: orgId, status: 'PENDING', membershipId: body.membershipId, projectId: body.projectId, targetAllocationId: body.targetAllocationId || null }
+    });
+    if (pending) throw new BadRequestException('This allocation change already waits for approval');
     const row = await this.db.allocationRequest.create({
       data: {
         organizationId: orgId, membershipId: body.membershipId, projectId: body.projectId, weeklyHours, startDate, endDate,
@@ -522,14 +536,19 @@ export class TeamCapacityService {
     const existing = await this.db.allocationRequest.findFirst({ where: { id, organizationId: orgId } });
     if (!existing) throw new NotFoundException('Allocation request not found');
     if (existing.status !== 'PENDING') throw new BadRequestException('This request was already decided');
-    const approve = body?.decision !== 'REJECT';
+    const decision = String(body?.decision || '').toUpperCase();
+    if (decision !== 'APPROVE' && decision !== 'REJECT') throw new BadRequestException('The decision must be APPROVE or REJECT');
     const decisionNote = body?.note?.trim() || null;
-    if (!approve) {
+    if (decision === 'REJECT') {
       const row = await this.db.allocationRequest.update({ where: { id }, data: { status: 'REJECTED', decidedById: user.id, decidedAt: new Date(), decisionNote } });
       await this.audit(orgId, user.id, 'capacity.allocation.rejected', 'allocation_request', id, { decisionNote });
       return row;
     }
     await this.validateAllocation(orgId, existing.membershipId, existing.projectId, existing.startDate, existing.endDate, existing.weeklyHours);
+    if (existing.targetAllocationId) {
+      const target = await this.db.capacityAllocation.findFirst({ where: { id: existing.targetAllocationId, organizationId: orgId } });
+      if (!target) throw new BadRequestException('The allocation to change no longer exists. Reject this request and ask for a new one');
+    }
     const row = await this.db.$transaction(async tx => {
       const allocation = existing.targetAllocationId
         ? await tx.capacityAllocation.update({
@@ -542,6 +561,11 @@ export class TeamCapacityService {
               startDate: existing.startDate, endDate: existing.endDate, notes: existing.notes, createdById: existing.requestedById
             }
           });
+      await tx.auditEvent.create({ data: {
+        organizationId: orgId, actorId: user.id, resource: 'capacity_allocation', resourceId: allocation.id,
+        action: existing.targetAllocationId ? 'capacity.allocation.updated' : 'capacity.allocation.created',
+        metadata: { requestId: id, membershipId: allocation.membershipId, projectId: allocation.projectId, weeklyHours: allocation.weeklyHours }
+      } });
       return tx.allocationRequest.update({
         where: { id },
         data: { status: 'APPROVED', decidedById: user.id, decidedAt: new Date(), decisionNote, resultingAllocationId: allocation.id }
