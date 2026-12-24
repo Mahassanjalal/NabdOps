@@ -1,4 +1,144 @@
-generator client { provider = "prisma-client-js" }
-datasource db { provider = "postgresql" url = env("DATABASE_URL") }
-enum UserRole { OWNER ADMIN MANAGER ANALYST MEMBER }
-model User { id String @id @default(cuid()) email String @unique passwordHash String displayName String role UserRole @default(OWNER) isActive Boolean @default(true) createdAt DateTime @default(now()) updatedAt DateTime @updatedAt refreshTokenHash String? }
+generator client {
+  provider = "prisma-client-js"
+}
+datasource db {
+  provider = "postgresql"
+  url = env("DATABASE_URL")
+}
+enum UserRole {
+  OWNER
+  ADMIN
+  MANAGER
+  ANALYST
+  MEMBER
+}
+enum ProjectStatus {
+  PLANNING
+  ACTIVE
+  AT_RISK
+  BLOCKED
+  COMPLETED
+  ARCHIVED
+}
+enum ProjectPriority {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+enum MilestoneStatus {
+  NOT_STARTED
+  IN_PROGRESS
+  COMPLETED
+  BLOCKED
+}
+enum InviteStatus {
+  PENDING
+  ACCEPTED
+  REVOKED
+  EXPIRED
+}
+model User {
+  id String @id @default(cuid())
+  email String @unique
+  passwordHash String
+  displayName String
+  role UserRole @default(OWNER)
+  isActive Boolean @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  refreshTokenHash String?
+  memberships Membership[]
+  sentInvites Invitation[] @relation("InviteCreator")
+  auditEvents AuditEvent[] @relation("AuditActor")
+  ownedProjects Project[]
+}
+model Organization {
+  id String @id @default(cuid())
+  name String
+  slug String @unique
+  description String?
+  website String?
+  industry String?
+  size String?
+  timezone String @default("Asia/Riyadh")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  memberships Membership[]
+  invitations Invitation[]
+  auditEvents AuditEvent[]
+  projects Project[]
+}
+model Membership {
+  id String @id @default(cuid())
+  organizationId String
+  userId String
+  role UserRole @default(MEMBER)
+  title String?
+  joinedAt DateTime @default(now())
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@unique([organizationId, userId])
+  @@index([userId])
+}
+model Invitation {
+  id String @id @default(cuid())
+  organizationId String
+  email String
+  role UserRole @default(MEMBER)
+  token String @unique
+  status InviteStatus @default(PENDING)
+  expiresAt DateTime
+  acceptedAt DateTime?
+  createdAt DateTime @default(now())
+  createdById String
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  createdBy User @relation("InviteCreator", fields: [createdById], references: [id])
+  @@index([organizationId, email])
+}
+model AuditEvent {
+  id String @id @default(cuid())
+  organizationId String
+  actorId String?
+  action String
+  resource String
+  resourceId String?
+  metadata Json?
+  createdAt DateTime @default(now())
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  actor User? @relation("AuditActor", fields: [actorId], references: [id], onDelete: SetNull)
+  @@index([organizationId, createdAt])
+}
+model Project {
+  id String @id @default(cuid())
+  organizationId String
+  ownerId String
+  name String
+  key String
+  description String?
+  status ProjectStatus @default(PLANNING)
+  priority ProjectPriority @default(MEDIUM)
+  startDate DateTime?
+  targetDate DateTime?
+  progress Int @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  owner User @relation(fields: [ownerId], references: [id], onDelete: Restrict)
+  milestones Milestone[]
+  @@unique([organizationId, key])
+  @@index([organizationId, status])
+  @@index([ownerId])
+}
+model Milestone {
+  id String @id @default(cuid())
+  projectId String
+  name String
+  description String?
+  dueDate DateTime?
+  status MilestoneStatus @default(NOT_STARTED)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  @@index([projectId, dueDate])
+}
