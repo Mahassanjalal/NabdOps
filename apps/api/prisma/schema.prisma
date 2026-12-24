@@ -328,7 +328,24 @@ model ReportSchedule {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  runs ReportScheduleRun[]
   @@index([organizationId, enabled])
+}
+
+model ReportScheduleRun {
+  id String @id @default(cuid())
+  scheduleId String
+  status String @default("RUNNING")
+  recipients String[] @default([])
+  deliveryStatus String @default("SKIPPED")
+  deliveryDetail String?
+  rowCount Int @default(0)
+  fileName String?
+  errorMessage String?
+  startedAt DateTime @default(now())
+  completedAt DateTime?
+  schedule ReportSchedule @relation(fields: [scheduleId], references: [id], onDelete: Cascade)
+  @@index([scheduleId, startedAt])
 }
 
 model AssistantAction {

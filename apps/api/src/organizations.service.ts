@@ -2,11 +2,12 @@ import { BadRequestException, ForbiddenException, Injectable, InternalServerErro
 import { createCipheriv, createDecipheriv, randomBytes } from 'crypto';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from './prisma.module';
+import { EmailService } from './email.service';
 import { CreateOrganizationDto, InviteMemberDto, UpdateMemberDto, UpdateSsoDto } from './organizations.dto';
 type Actor = { id: string; email: string; displayName: string };
 @Injectable()
 export class OrganizationsService {
-  constructor(private db: PrismaService) {}
+  constructor(private db: PrismaService, private email: EmailService) {}
   private slug(value: string) { return (value.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,48)||'workspace')+'-'+randomBytes(3).toString('hex'); }
   private async access(orgId: string, userId: string, roles: string[] = ['OWNER','ADMIN','MANAGER']) {
     const m = await this.db.membership.findUnique({where:{organizationId_userId:{organizationId:orgId,userId}}});
@@ -69,13 +70,15 @@ export class OrganizationsService {
     const actorRole=await this.access(id,actor.id,['OWNER','ADMIN','MANAGER']);
     if(actorRole.role==='MANAGER' && ['ADMIN','MANAGER'].includes(dto.role)) throw new ForbiddenException('Managers may invite only analysts and members');
     const email=dto.email.trim().toLowerCase();
-    const org=await this.db.organization.findUnique({where:{id},select:{allowedEmailDomains:true}});
+    const org=await this.db.organization.findUnique({where:{id},select:{allowedEmailDomains:true,name:true}});
     const allowed=org?.allowedEmailDomains||[];
     if(allowed.length&&!allowed.includes(email.split('@')[1]||''))throw new BadRequestException('This workspace only allows invitations to these domains: '+allowed.join(', '));
     if(await this.db.membership.findFirst({where:{organizationId:id,user:{email}}})) throw new BadRequestException('This person is already a workspace member');
     const inv=await this.db.invitation.create({data:{organizationId:id,email,role:dto.role,token:randomBytes(32).toString('hex'),expiresAt:new Date(Date.now()+7*86400000),createdById:actor.id}});
     await this.audit(id,actor.id,'member.invited','invitation',inv.id,{email,role:dto.role});
-    return {id:inv.id,email,role:inv.role,status:inv.status,expiresAt:inv.expiresAt,inviteToken:inv.token};
+    const inviteLink=`${(process.env.APP_PUBLIC_URL||'http://localhost:4200').replace(/\/$/,'')}/invite/${inv.token}`;
+    const emailDelivery=await this.email.sendInvitation({to:email,organizationName:org?.name||'workspace',role:inv.role,inviteLink});
+    return {id:inv.id,email,role:inv.role,status:inv.status,expiresAt:inv.expiresAt,inviteToken:inv.token,inviteLink,emailDelivery};
   }
   async updateMember(actor: Actor,id: string,membershipId: string,dto: UpdateMemberDto) {
     const actorRole=await this.access(id,actor.id,['OWNER','ADMIN']);
@@ -97,6 +100,19 @@ export class OrganizationsService {
     await this.audit(id,actor.id,'member.removed','membership',membershipId);
     return {success:true};
   }
+  async invitations(actor: Actor, id: string) {
+    await this.access(id, actor.id, ['OWNER','ADMIN','MANAGER']);
+    return this.db.invitation.findMany({ where: { organizationId: id }, select: { id: true, email: true, role: true, status: true, expiresAt: true, createdAt: true }, orderBy: { createdAt: 'desc' }, take: 100 });
+  }
+  async revokeInvitation(actor: Actor, id: string, invitationId: string) {
+    await this.access(id, actor.id, ['OWNER','ADMIN','MANAGER']);
+    const invite = await this.db.invitation.findFirst({ where: { id: invitationId, organizationId: id } });
+    if (!invite) throw new NotFoundException('Invitation not found');
+    if (invite.status !== 'PENDING') throw new BadRequestException('Only pending invitations can be revoked');
+    const result = await this.db.invitation.update({ where: { id: invitationId }, data: { status: 'REVOKED' } });
+    await this.audit(id, actor.id, 'invitation.revoked', 'invitation', invitationId, { email: invite.email });
+    return { success: true, id: result.id };
+  }
   async acceptInvite(actor: Actor,token: string) {
     const invite=await this.db.invitation.findUnique({where:{token}});
     if(!invite||invite.status!=='PENDING'||invite.expiresAt<new Date()) throw new NotFoundException('Invitation is invalid or expired');
@@ -106,7 +122,8 @@ export class OrganizationsService {
       this.db.invitation.update({where:{id:invite.id},data:{status:'ACCEPTED',acceptedAt:new Date()}})
     ]);
     await this.audit(invite.organizationId,actor.id,'invitation.accepted','invitation',invite.id);
-    return {success:true,organizationId:invite.organizationId};
+    const org=await this.db.organization.findUnique({where:{id:invite.organizationId},select:{name:true}});
+    return {success:true,organizationId:invite.organizationId,organizationName:org?.name||''};
   }
   async ssoConfig(actor: Actor, id: string) {
     await this.access(id, actor.id, ['OWNER', 'ADMIN']);

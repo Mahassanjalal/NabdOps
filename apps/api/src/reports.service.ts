@@ -1,17 +1,27 @@
-import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, NotFoundException, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from './prisma.module';
 import { DeliveryHealthService } from './delivery-health.service';
 import { TeamCapacityService } from './team-capacity.service';
 import { CreateReportScheduleDto, CreateReportViewDto, UpdateReportScheduleDto, UpdateReportViewDto } from './reports.dto';
+import { EmailService } from './email.service';
 
 @Injectable()
-export class ReportsService {
+export class ReportsService implements OnModuleInit, OnModuleDestroy {
+  private timer: any;
   constructor(
     private readonly db: PrismaService,
     private readonly health: DeliveryHealthService,
-    private readonly capacity: TeamCapacityService
+    private readonly capacity: TeamCapacityService,
+    private readonly email: EmailService
   ) {}
+
+  onModuleInit() {
+    if (process.env.DISABLE_SCHEDULER === 'true') return;
+    this.timer = setInterval(() => { this.processDueSchedules().catch(() => {}); }, 60000);
+    this.timer.unref?.();
+  }
+  onModuleDestroy() { if (this.timer) clearInterval(this.timer); }
 
   private async access(orgId: string, userId: string, write = false) {
     const member = await this.db.membership.findUnique({ where: { organizationId_userId: { organizationId: orgId, userId } } });
@@ -104,6 +114,10 @@ export class ReportsService {
 
   async export(orgId: string, user: any, typeValue?: string) {
     await this.access(orgId, user.id);
+    return this.buildExport(orgId, typeValue, user.id);
+  }
+  private async buildExport(orgId: string, typeValue?: string, actorId = '') {
+    const user = { id: actorId };
     const type = ['portfolio', 'blockers', 'overdue', 'capacity', 'risks'].includes((typeValue || '').toLowerCase()) ? (typeValue || '').toLowerCase() : 'portfolio';
     const health = await this.health.overview(orgId, user);
     let rows: any[][] = [];
@@ -169,7 +183,66 @@ export class ReportsService {
 
   async schedules(orgId: string, user: any) {
     await this.access(orgId, user.id);
-    return this.db.reportSchedule.findMany({ where: { organizationId: orgId }, orderBy: { createdAt: 'desc' } });
+    return this.db.reportSchedule.findMany({ where: { organizationId: orgId }, include: { runs: { orderBy: { startedAt: 'desc' }, take: 5 } }, orderBy: { createdAt: 'desc' } });
+  }
+
+  private async actorForSchedule(schedule: any) {
+    const creator = await this.db.membership.findUnique({ where: { organizationId_userId: { organizationId: schedule.organizationId, userId: schedule.createdById } } });
+    if (creator) return creator.userId;
+    const fallback = await this.db.membership.findFirst({ where: { organizationId: schedule.organizationId, role: { in: ['OWNER', 'ADMIN', 'MANAGER'] } }, orderBy: { joinedAt: 'asc' } });
+    if (!fallback) throw new Error('No workspace member is available to run this schedule');
+    return fallback.userId;
+  }
+
+  private async executeSchedule(schedule: any) {
+    const run = await this.db.reportScheduleRun.create({ data: { scheduleId: schedule.id, status: 'RUNNING', recipients: schedule.recipients } });
+    try {
+      const actorId = await this.actorForSchedule(schedule);
+      const typeMap: Record<string, string> = { PORTFOLIO: 'portfolio', DELIVERY_HEALTH: 'blockers', TEAM_CAPACITY: 'capacity', RISKS: 'risks' };
+      const exportType = typeMap[schedule.reportType] || 'portfolio';
+      const [file, exec] = await Promise.all([
+        this.buildExport(schedule.organizationId, exportType, actorId),
+        this.executive(schedule.organizationId, { id: actorId })
+      ]);
+      const rowCount = Math.max(0, file.content.split('\r\n').length - 1);
+      const text = [
+        schedule.name,
+        '',
+        `Projects: ${exec.portfolio.projectCount} (${exec.portfolio.atRiskProjects} at risk)`,
+        `Delivery confidence: ${exec.delivery.averageConfidence === null || exec.delivery.averageConfidence === undefined ? 'not available' : exec.delivery.averageConfidence + '%'}`,
+        `Open blockers: ${exec.delivery.openBlockers}; overdue work: ${exec.delivery.overdueItems}`,
+        `Team utilisation: ${exec.capacity.summary.currentUtilization}%`,
+        `Open escalations: ${exec.delivery.openEscalations}`,
+        '',
+        `CSV report "${file.filename}" is attached.`
+      ].join('\n');
+      const delivery = await this.email.sendReport({ to: schedule.recipients, subject: `[NabdOps] ${schedule.name}`, text, filename: file.filename, csv: file.content });
+      const completed = await this.db.reportScheduleRun.update({ where: { id: run.id }, data: { status: 'SUCCEEDED', completedAt: new Date(), rowCount, fileName: file.filename, deliveryStatus: delivery.sent ? 'SENT' : 'SKIPPED', deliveryDetail: delivery.sent ? 'Email sent' : (delivery.reason || 'Email not configured') } });
+      await this.audit(schedule.organizationId, actorId, 'report.schedule.run', 'report_schedule', schedule.id, { runId: run.id, deliveryStatus: completed.deliveryStatus, rows: rowCount });
+      return completed;
+    } catch (error: any) {
+      const message = String(error?.message || 'Report run failed').slice(0, 300);
+      return this.db.reportScheduleRun.update({ where: { id: run.id }, data: { status: 'FAILED', completedAt: new Date(), errorMessage: message } });
+    }
+  }
+
+  async runScheduleNow(orgId: string, user: any, id: string) {
+    await this.access(orgId, user.id, true);
+    const schedule = await this.db.reportSchedule.findFirst({ where: { id, organizationId: orgId } });
+    if (!schedule) throw new NotFoundException('Report schedule not found');
+    const run = await this.executeSchedule(schedule);
+    await this.db.reportSchedule.update({ where: { id }, data: { lastRunAt: new Date() } });
+    if (run.status === 'FAILED') throw new BadRequestException(run.errorMessage || 'Report run failed');
+    return run;
+  }
+
+  async processDueSchedules() {
+    const due = await this.db.reportSchedule.findMany({ where: { enabled: true, nextRunAt: { lte: new Date() } }, take: 20, orderBy: { nextRunAt: 'asc' } });
+    for (const schedule of due) {
+      const run = await this.executeSchedule(schedule);
+      await this.db.reportSchedule.update({ where: { id: schedule.id }, data: { lastRunAt: run.completedAt || new Date(), nextRunAt: this.nextRun(schedule.frequency, new Date()) } });
+    }
+    return { processed: due.length };
   }
 
   async createSchedule(orgId: string, user: any, dto: CreateReportScheduleDto) {

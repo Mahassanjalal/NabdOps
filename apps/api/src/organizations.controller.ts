@@ -9,7 +9,9 @@ export class OrganizationsController {
   @Post() create(@Req() r:any,@Body() d:CreateOrganizationDto){return this.service.create(r.user,d);}
   @Patch(':id') update(@Req() r:any,@Param('id') id:string,@Body() d:CreateOrganizationDto){return this.service.update(r.user,id,d);}
   @Get(':id/members') members(@Req() r:any,@Param('id') id:string){return this.service.members(r.user,id);}
+  @Get(':id/invitations') invitations(@Req() r:any,@Param('id') id:string){return this.service.invitations(r.user,id);}
   @Post(':id/invitations') invite(@Req() r:any,@Param('id') id:string,@Body() d:InviteMemberDto){return this.service.invite(r.user,id,d);}
+  @Delete(':id/invitations/:invitationId') revokeInvitation(@Req() r:any,@Param('id') id:string,@Param('invitationId') invitationId:string){return this.service.revokeInvitation(r.user,id,invitationId);}
   @Post('invitations/:token/accept') accept(@Req() r:any,@Param('token') token:string){return this.service.acceptInvite(r.user,token);}
   @Patch(':id/members/:membershipId') updateMember(@Req() r:any,@Param('id') id:string,@Param('membershipId') mid:string,@Body() d:UpdateMemberDto){return this.service.updateMember(r.user,id,mid,d);}
   @Delete(':id/members/:membershipId') removeMember(@Req() r:any,@Param('id') id:string,@Param('membershipId') mid:string){return this.service.removeMember(r.user,id,mid);}
