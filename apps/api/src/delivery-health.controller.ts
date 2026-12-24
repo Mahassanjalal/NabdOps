@@ -6,7 +6,21 @@ import { DeliveryHealthService } from './delivery-health.service';
 export class DeliveryHealthController {
   constructor(private readonly service: DeliveryHealthService) {}
   @Get() overview(@Param('orgId') orgId: string, @Req() req: any) { return this.service.overview(orgId, req.user); }
-  @Get('anomalies') anomalies(@Param('orgId') orgId: string, @Req() req: any) { return this.service.anomalies(orgId, req.user); }
+    @Get('anomalies') anomalies(@Param('orgId') orgId: string, @Req() req: any) {
+    return this.service.anomalies(orgId, req.user);
+  }
+  @Get('mitigations') mitigations(@Param('orgId') orgId: string, @Req() req: any) {
+    return this.service.mitigations(orgId, req.user);
+  }
+  @Post('mitigations') createMitigation(@Param('orgId') orgId: string, @Req() req: any, @Body() body: any) {
+    return this.service.createMitigation(orgId, req.user, body);
+  }
+  @Patch('mitigations/:id') updateMitigation(@Param('orgId') orgId: string, @Param('id') id: string, @Req() req: any, @Body() body: any) {
+    return this.service.updateMitigation(orgId, req.user, id, body);
+  }
+  @Delete('mitigations/:id') removeMitigation(@Param('orgId') orgId: string, @Param('id') id: string, @Req() req: any) {
+    return this.service.removeMitigation(orgId, req.user, id);
+  }
   @Get('escalations') escalations(@Param('orgId') orgId: string, @Req() req: any) { return this.service.escalations(orgId, req.user); }
   @Post('escalations') createEscalation(@Param('orgId') orgId: string, @Req() req: any, @Body() body: any) { return this.service.createEscalation(orgId, req.user, body); }
   @Patch('escalations/:id') updateEscalation(@Param('orgId') orgId: string, @Param('id') id: string, @Req() req: any, @Body() body: any) { return this.service.updateEscalation(orgId, req.user, id, body); }

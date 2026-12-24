@@ -20,4 +20,19 @@ export class TeamCapacityService {
   removeAllocation(orgId: string, id: string) {
     return this.http.delete<any>(`/api/organizations/${orgId}/capacity/allocations/${id}`);
   }
+  listPto(orgId: string, from = '', to = '') {
+    let params = new HttpParams();
+    if (from) params = params.set('from', from);
+    if (to) params = params.set('to', to);
+    return this.http.get<any[]>(`/api/organizations/${orgId}/capacity/pto`, { params });
+  }
+  createPto(orgId: string, payload: any) {
+    return this.http.post<any>(`/api/organizations/${orgId}/capacity/pto`, payload);
+  }
+  updatePto(orgId: string, id: string, payload: any) {
+    return this.http.patch<any>(`/api/organizations/${orgId}/capacity/pto/${id}`, payload);
+  }
+  removePto(orgId: string, id: string) {
+    return this.http.delete<any>(`/api/organizations/${orgId}/capacity/pto/${id}`);
+  }
 }

@@ -9,12 +9,14 @@ export class TeamCapacityPageComponent implements OnInit {
   orgs = inject(OrganizationsService); api = inject(TeamCapacityService); i18n = inject(I18nService); Math = Math;
   data = signal<any>(null); loading = signal(false); saving = signal(false); error = signal(''); notice = signal('');
   allocationOpen = signal(false); profileOpen = signal(false); selectedMember = signal<any>(null); editingAllocation = signal<string | null>(null);
+  ptoOpen = signal(false); ptoEntries = signal<any[]>([]); editingPto = signal<string | null>(null);
+  pto: any = { membershipId: '', startDate: '', endDate: '', type: 'PTO', notes: '' };
   search = ''; filter = 'ALL'; weeks = 6;
   allocation: any = { membershipId: '', projectId: '', weeklyHours: 8, startDate: '', endDate: '', notes: '' };
   profile: any = { weeklyCapacityHours: 40, title: '', skills: '' };
   private sync = effect(() => { const org = this.orgs.active(); if (org) this.load(org.id); });
   ngOnInit() { if (!this.orgs.active()) this.orgs.load(); }
-  load(orgId: string) { this.loading.set(true); this.error.set(''); this.api.overview(orgId, '', this.weeks).subscribe({ next: value => { this.data.set(value); this.loading.set(false); }, error: e => { this.error.set(e.error?.message || 'Unable to load team capacity'); this.loading.set(false); } }); }
+  load(orgId: string) { this.loading.set(true); this.error.set(''); this.api.overview(orgId, '', this.weeks).subscribe({ next: value => { this.data.set(value); this.loading.set(false); }, error: e => { this.error.set(e.error?.message || 'Unable to load team capacity'); this.loading.set(false); } }); this.api.listPto(orgId).subscribe({ next: v => this.ptoEntries.set(v || []), error: () => {} }); }
   get summary() { return this.data()?.summary || {}; }
   get members() { return (this.data()?.members || []).filter((m: any) => (this.filter === 'ALL' || (this.filter === 'OVER' ? m.currentWeek.overallocated : m.role === this.filter)) && (m.displayName + ' ' + m.email + ' ' + m.title + ' ' + m.skills.join(' ')).toLowerCase().includes(this.search.toLowerCase())); }
   get projects() { return this.data()?.projects || []; }
@@ -25,6 +27,10 @@ export class TeamCapacityPageComponent implements OnInit {
   editAllocation(row: any, membershipId: string) { this.editingAllocation.set(row.id); this.allocation = { membershipId, projectId: row.projectId, weeklyHours: row.weeklyHours, startDate: new Date(row.startDate).toISOString().slice(0, 10), endDate: new Date(row.endDate).toISOString().slice(0, 10), notes: row.notes || '' }; this.allocationOpen.set(true); }
   createAllocation() { const org = this.orgs.active(); if (!org) return; this.saving.set(true); const id = this.editingAllocation(); const request = id ? this.api.updateAllocation(org.id, id, this.allocation) : this.api.createAllocation(org.id, this.allocation); request.subscribe({ next: () => { this.saving.set(false); this.allocationOpen.set(false); this.editingAllocation.set(null); this.notice.set(id ? 'Project allocation updated.' : 'Project allocation created.'); this.load(org.id); }, error: e => { this.saving.set(false); this.error.set(e.error?.message || 'Could not save allocation'); } }); }
   removeAllocation(row: any) { const org = this.orgs.active(); if (org && confirm('Remove this project allocation?')) this.api.removeAllocation(org.id, row.id).subscribe({ next: () => { this.notice.set('Allocation removed.'); this.load(org.id); }, error: e => this.error.set(e.error?.message || 'Could not remove allocation') }); }
+  openPto(member?: any) { this.editingPto.set(null); this.pto = { membershipId: member?.membershipId || '', startDate: this.today(), endDate: this.today(), type: 'PTO', notes: '' }; this.ptoOpen.set(true); }
+  editPto(row: any) { this.editingPto.set(row.id); this.pto = { membershipId: row.membershipId, startDate: new Date(row.startDate).toISOString().slice(0, 10), endDate: new Date(row.endDate).toISOString().slice(0, 10), type: row.type || 'PTO', notes: row.notes || '' }; this.ptoOpen.set(true); }
+  savePto() { const org = this.orgs.active(); if (!org) return; this.saving.set(true); const id = this.editingPto(); const req = id ? this.api.updatePto(org.id, id, this.pto) : this.api.createPto(org.id, this.pto); req.subscribe({ next: () => { this.saving.set(false); this.ptoOpen.set(false); this.editingPto.set(null); this.notice.set(id ? 'Time off updated.' : 'Time off added.'); this.load(org.id); }, error: e => { this.saving.set(false); this.error.set(e.error?.message || 'Could not save time off'); } }); }
+  removePto(row: any) { const org = this.orgs.active(); if (org && confirm('Remove this time-off entry?')) this.api.removePto(org.id, row.id).subscribe({ next: () => { this.notice.set('Time off removed.'); this.load(org.id); }, error: e => this.error.set(e.error?.message || 'Could not remove time off') }); }
   today() { return new Date().toISOString().slice(0, 10); }
   plusDays(days: number) { const d = new Date(); d.setDate(d.getDate() + days); return d.toISOString().slice(0, 10); }
   utilizationClass(value: number) { return value > 100 ? 'text-rose-700 bg-rose-50' : value >= 90 ? 'text-amber-700 bg-amber-50' : 'text-emerald-700 bg-emerald-50'; }

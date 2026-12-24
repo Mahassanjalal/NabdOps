@@ -9,12 +9,14 @@ export class DeliveryHealthPageComponent implements OnInit {
   orgs = inject(OrganizationsService); api = inject(DeliveryHealthService); i18n = inject(I18nService);
   data = signal<any>(null); loading = signal(false); error = signal(''); notice = signal('');
   anomalies = signal<any[]>([]);
-  escalationOpen = signal(false); dependencyOpen = signal(false); saving = signal(false);
+  mitigations = signal<any[]>([]);
+  escalationOpen = signal(false); dependencyOpen = signal(false); mitigationOpen = signal(false); saving = signal(false);
   escalation: any = { projectId: '', title: '', description: '', severity: 'HIGH', assignedTo: '' };
   dependency: any = { predecessorProjectId: '', successorProjectId: '', description: '' };
+  mitigation: any = { projectId: '', title: '', description: '', owner: '', dueDate: '', status: 'OPEN', outcome: '' };
   private watch = effect(() => { const org = this.orgs.active(); if (org) this.load(org.id); });
   ngOnInit() { if (!this.orgs.active()) this.orgs.load(); }
-  load(id: string) { this.loading.set(true); this.api.overview(id).subscribe({ next: d => { this.data.set(d); this.loading.set(false); }, error: e => { this.error.set(e.error?.message || 'Unable to load delivery health'); this.loading.set(false); } }); this.api.anomalies(id).subscribe({ next: a => this.anomalies.set(a?.anomalies || []), error: () => this.anomalies.set([]) }); }
+  load(id: string) { this.loading.set(true); this.api.overview(id).subscribe({ next: d => { this.data.set(d); this.loading.set(false); }, error: e => { this.error.set(e.error?.message || 'Unable to load delivery health'); this.loading.set(false); } }); this.api.anomalies(id).subscribe({ next: a => this.anomalies.set(a?.anomalies || []), error: () => this.anomalies.set([]) }); this.api.mitigations(id).subscribe({ next: m => this.mitigations.set(m || []), error: () => this.mitigations.set([]) }); }
   get summary() { return this.data()?.summary || {}; }
   get projects() { return this.data()?.projects || []; }
   get blockers() { return this.data()?.blockers || []; }
@@ -29,6 +31,9 @@ export class DeliveryHealthPageComponent implements OnInit {
   updateEscalation(row: any, status: string) { const org = this.orgs.active(); if (!org) return; this.api.updateEscalation(org.id, row.id, { status }).subscribe({ next: () => { this.notice.set('Escalation updated.'); this.load(org.id); }, error: e => this.error.set(e.error?.message || 'Could not update escalation') }); }
   addDependency() { const org = this.orgs.active(); if (!org) return; this.saving.set(true); this.api.addDependency(org.id, this.dependency).subscribe({ next: () => { this.saving.set(false); this.dependencyOpen.set(false); this.dependency = { predecessorProjectId: '', successorProjectId: '', description: '' }; this.notice.set('Project dependency added.'); this.load(org.id); }, error: e => { this.saving.set(false); this.error.set(e.error?.message || 'Could not add dependency'); } }); }
   removeDependency(row: any) { const org = this.orgs.active(); if (org && confirm('Remove this project dependency?')) this.api.removeDependency(org.id, row.id).subscribe({ next: () => this.load(org.id), error: e => this.error.set(e.error?.message || 'Could not remove dependency') }); }
+  createMitigation() { const org = this.orgs.active(); if (!org) return; this.saving.set(true); this.api.createMitigation(org.id, this.mitigation).subscribe({ next: () => { this.saving.set(false); this.mitigationOpen.set(false); this.mitigation = { projectId: '', title: '', description: '', owner: '', dueDate: '', status: 'OPEN', outcome: '' }; this.notice.set('Risk mitigation created.'); this.load(org.id); }, error: e => { this.saving.set(false); this.error.set(e.error?.message || 'Could not create mitigation'); } }); }
+  updateMitigation(row: any, status: string) { const org = this.orgs.active(); if (!org) return; this.api.updateMitigation(org.id, row.id, { status }).subscribe({ next: () => { this.notice.set('Mitigation updated.'); this.load(org.id); }, error: e => this.error.set(e.error?.message || 'Could not update mitigation') }); }
+  removeMitigation(row: any) { const org = this.orgs.active(); if (org && confirm('Remove this mitigation?')) this.api.removeMitigation(org.id, row.id).subscribe({ next: () => this.load(org.id), error: e => this.error.set(e.error?.message || 'Could not remove mitigation') }); }
   healthClass(h: string) { return h === 'ON_TRACK' ? 'bg-emerald-50 text-emerald-700' : h === 'AT_RISK' ? 'bg-amber-50 text-amber-700' : 'bg-rose-50 text-rose-700'; }
   severityClass(s: string) { return s === 'CRITICAL' || s === 'HIGH' ? 'text-rose-700 bg-rose-50' : s === 'MEDIUM' ? 'text-amber-700 bg-amber-50' : 'text-slate-600 bg-slate-100'; }
 }

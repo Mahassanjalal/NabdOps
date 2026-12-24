@@ -32,7 +32,7 @@ export class TeamCapacityService {
     const weeks = this.weeks(from, count);
     const rangeStart = weeks[0].start;
     const rangeEnd = weeks[weeks.length - 1].end;
-    const [members, projects, allocations] = await Promise.all([
+    const [members, projects, allocations, ptoEntries] = await Promise.all([
       this.db.membership.findMany({
         where: { organizationId: orgId },
         include: { user: { select: { id: true, displayName: true, email: true, isActive: true } }, capacityProfile: true },
@@ -43,17 +43,31 @@ export class TeamCapacityService {
         where: { organizationId: orgId, startDate: { lte: rangeEnd }, endDate: { gte: rangeStart } },
         include: { project: { select: { id: true, name: true, key: true, status: true } }, membership: { select: { id: true, user: { select: { displayName: true, email: true } }, capacityProfile: true } } },
         orderBy: [{ startDate: 'asc' }, { createdAt: 'asc' }]
-      })
+      }),
+      this.db.ptoEntry.findMany({ where: { organizationId: orgId, startDate: { lte: rangeEnd }, endDate: { gte: rangeStart } } })
     ]);
     const memberRows = members.map(member => {
       const profile = member.capacityProfile;
       const capacityHours = profile?.weeklyCapacityHours ?? 40;
       const assigned = allocations.filter(a => a.membershipId === member.id);
+      const memberPto = ptoEntries.filter(p => p.membershipId === member.id);
+      const ptoDaysInWeek = (week: { start: Date; end: Date }) => {
+        let days = 0;
+        for (const p of memberPto) {
+          const s = new Date(Math.max(new Date(p.startDate).getTime(), week.start.getTime()));
+          const e = new Date(Math.min(new Date(p.endDate).getTime(), week.end.getTime()));
+          if (e < s) continue;
+          days += Math.round((e.getTime() - s.getTime()) / 86400000) + 1;
+        }
+        return days;
+      };
       const forecast = weeks.map(week => {
         const active = assigned.filter(a => new Date(a.startDate) <= week.end && new Date(a.endDate) >= week.start);
         const allocatedHours = active.reduce((sum, a) => sum + a.weeklyHours, 0);
-        const utilization = capacityHours ? Math.round(allocatedHours / capacityHours * 100) : 0;
-        return { weekStart: week.key, label: week.label, capacityHours, allocatedHours: Math.round(allocatedHours * 10) / 10, availableHours: Math.round((capacityHours - allocatedHours) * 10) / 10, utilization, overallocated: allocatedHours > capacityHours };
+        const ptoDays = ptoDaysInWeek(week);
+        const effectiveCapacity = Math.max(0, capacityHours - ptoDays * 8);
+        const utilization = effectiveCapacity ? Math.round(allocatedHours / effectiveCapacity * 100) : 0;
+        return { weekStart: week.key, label: week.label, capacityHours: effectiveCapacity, baseCapacityHours: capacityHours, ptoDays, allocatedHours: Math.round(allocatedHours * 10) / 10, availableHours: Math.round((effectiveCapacity - allocatedHours) * 10) / 10, utilization, overallocated: allocatedHours > effectiveCapacity };
       });
       const current = forecast[0];
       return {
@@ -61,7 +75,8 @@ export class TeamCapacityService {
         isActive: member.user.isActive, role: member.role, title: profile?.title || member.title || '',
         skills: profile?.skills || [], weeklyCapacityHours: capacityHours, profileConfigured: !!profile,
         currentWeek: current, forecast,
-        allocations: assigned.map(a => ({ id: a.id, projectId: a.projectId, projectName: a.project.name, projectKey: a.project.key, weeklyHours: a.weeklyHours, startDate: a.startDate, endDate: a.endDate, notes: a.notes }))
+        allocations: assigned.map(a => ({ id: a.id, projectId: a.projectId, projectName: a.project.name, projectKey: a.project.key, weeklyHours: a.weeklyHours, startDate: a.startDate, endDate: a.endDate, notes: a.notes })),
+        timeOff: memberPto.map(p => ({ id: p.id, startDate: p.startDate, endDate: p.endDate, type: p.type, notes: p.notes }))
       };
     });
     const weekly = weeks.map((week, index) => {
@@ -137,6 +152,43 @@ export class TeamCapacityService {
     if (!row) throw new NotFoundException('Allocation not found');
     await this.db.capacityAllocation.delete({ where: { id } });
     await this.audit(orgId, user.id, 'capacity.allocation.deleted', 'capacity_allocation', id);
+    return { success: true };
+  }
+  async listPto(orgId: string, user: any, fromValue?: string, toValue?: string) {
+    await this.access(orgId, user.id);
+    const from = fromValue && !Number.isNaN(Date.parse(fromValue)) ? new Date(fromValue) : new Date(Date.now() - 30 * 86400000);
+    const to = toValue && !Number.isNaN(Date.parse(toValue)) ? new Date(toValue) : new Date(Date.now() + 90 * 86400000);
+    return this.db.ptoEntry.findMany({ where: { organizationId: orgId, startDate: { lte: to }, endDate: { gte: from } }, include: { membership: { include: { user: { select: { id: true, displayName: true, email: true } } } } }, orderBy: [{ startDate: 'asc' }] });
+  }
+  async createPto(orgId: string, user: any, body: any) {
+    await this.access(orgId, user.id, true);
+    const membership = await this.db.membership.findFirst({ where: { id: body.membershipId, organizationId: orgId } });
+    if (!membership) throw new NotFoundException('Team member not found');
+    const startDate = new Date(body.startDate), endDate = new Date(body.endDate);
+    if (Number.isNaN(startDate.getTime()) || Number.isNaN(endDate.getTime()) || endDate < startDate) throw new BadRequestException('A valid date range is required');
+    const type = ['PTO', 'SICK', 'HOLIDAY', 'OTHER'].includes(body.type) ? body.type : 'PTO';
+    const row = await this.db.ptoEntry.create({ data: { organizationId: orgId, membershipId: body.membershipId, startDate, endDate, type, notes: body.notes?.trim() || null, createdById: user.id } });
+    await this.audit(orgId, user.id, 'capacity.pto.created', 'pto_entry', row.id, { membershipId: row.membershipId, type, startDate: row.startDate, endDate: row.endDate });
+    return row;
+  }
+  async updatePto(orgId: string, user: any, id: string, body: any) {
+    await this.access(orgId, user.id, true);
+    const existing = await this.db.ptoEntry.findFirst({ where: { id, organizationId: orgId } });
+    if (!existing) throw new NotFoundException('Time-off entry not found');
+    const startDate = body.startDate ? new Date(body.startDate) : existing.startDate;
+    const endDate = body.endDate ? new Date(body.endDate) : existing.endDate;
+    if (Number.isNaN(startDate.getTime()) || Number.isNaN(endDate.getTime()) || endDate < startDate) throw new BadRequestException('A valid date range is required');
+    const type = body.type && ['PTO', 'SICK', 'HOLIDAY', 'OTHER'].includes(body.type) ? body.type : existing.type;
+    const row = await this.db.ptoEntry.update({ where: { id }, data: { startDate, endDate, type, notes: body.notes === undefined ? undefined : body.notes?.trim() || null } });
+    await this.audit(orgId, user.id, 'capacity.pto.updated', 'pto_entry', id, { type });
+    return row;
+  }
+  async removePto(orgId: string, user: any, id: string) {
+    await this.access(orgId, user.id, true);
+    const row = await this.db.ptoEntry.findFirst({ where: { id, organizationId: orgId } });
+    if (!row) throw new NotFoundException('Time-off entry not found');
+    await this.db.ptoEntry.delete({ where: { id } });
+    await this.audit(orgId, user.id, 'capacity.pto.deleted', 'pto_entry', id);
     return { success: true };
   }
   private audit(organizationId: string, actorId: string, action: string, resource: string, resourceId: string, metadata?: any) {

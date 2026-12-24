@@ -21,4 +21,16 @@ export class TeamCapacityController {
   @Delete('allocations/:id') removeAllocation(@Param('orgId') orgId: string, @Param('id') id: string, @Req() req: any) {
     return this.service.removeAllocation(orgId, req.user, id);
   }
+  @Get('pto') listPto(@Param('orgId') orgId: string, @Req() req: any, @Query('from') from?: string, @Query('to') to?: string) {
+    return this.service.listPto(orgId, req.user, from, to);
+  }
+  @Post('pto') createPto(@Param('orgId') orgId: string, @Req() req: any, @Body() body: any) {
+    return this.service.createPto(orgId, req.user, body);
+  }
+  @Patch('pto/:id') updatePto(@Param('orgId') orgId: string, @Param('id') id: string, @Req() req: any, @Body() body: any) {
+    return this.service.updatePto(orgId, req.user, id, body);
+  }
+  @Delete('pto/:id') removePto(@Param('orgId') orgId: string, @Param('id') id: string, @Req() req: any) {
+    return this.service.removePto(orgId, req.user, id);
+  }
 }
