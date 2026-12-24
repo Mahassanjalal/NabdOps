@@ -1,1 +1,1 @@
-{"name":"nabops","private":true,"version":"0.1.0","packageManager":"pnpm@10.6.0","scripts":{"dev":"turbo dev","build":"turbo build","test":"turbo test","typecheck":"turbo typecheck"},"devDependencies":{"turbo":"^2.4.4","typescript":"^5.8.2"}}
+{"name":"nabops","private":true,"version":"0.1.0","packageManager":"pnpm@10.6.0","scripts":{"dev":"turbo dev","build":"turbo build","test":"turbo test","typecheck":"turbo typecheck"},"devDependencies":{"turbo":"^2.4.4","typescript":"^5.8.2"},"pnpm":{"onlyBuiltDependencies":["bcrypt","prisma","@prisma/client","@prisma/engines"]}}

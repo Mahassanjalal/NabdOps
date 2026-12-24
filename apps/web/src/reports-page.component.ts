@@ -3,9 +3,10 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { OrganizationsService } from './organizations.service';
 import { ReportsService } from './reports.service';
+import { I18nService } from './i18n.service';
 @Component({ selector: 'nabops-reports-page', standalone: true, imports: [CommonModule, FormsModule], templateUrl: './reports-page.component.html' })
 export class ReportsPageComponent implements OnInit {
-  orgs = inject(OrganizationsService); api = inject(ReportsService); Math = Math;
+  orgs = inject(OrganizationsService); api = inject(ReportsService); i18n = inject(I18nService); Math = Math;
   data = signal<any>(null); loading = signal(false); error = signal(''); notice = signal('');
   views = signal<any[]>([]); schedules = signal<any[]>([]);
   section = signal('overview'); saving = signal(false); scheduleOpen = signal(false);
@@ -101,6 +102,11 @@ export class ReportsPageComponent implements OnInit {
   toggleSchedule(row: any) {
     const org = this.orgs.active(); if (!org) return;
     this.api.updateSchedule(org.id, row.id, { enabled: !row.enabled }).subscribe({ next: () => { this.notice.set(row.enabled ? 'Schedule paused.' : 'Schedule enabled.'); this.api.schedules(org.id).subscribe(rows => this.schedules.set(rows)); }, error: e => this.error.set(e.error?.message || 'Could not update schedule') });
+  }
+  runSchedule(row: any) {
+    const org = this.orgs.active(); if (!org) return;
+    this.error.set(''); this.notice.set('Running report…');
+    this.api.runSchedule(org.id, row.id).subscribe({ next: run => { this.notice.set(`Report run completed. Delivery: ${run.deliveryStatus.replace('_',' ')} (${run.deliveryDetail || 'no detail'}).`); this.api.schedules(org.id).subscribe(rows => this.schedules.set(rows)); }, error: e => { this.error.set(e.error?.message || 'Could not run schedule'); this.api.schedules(org.id).subscribe(rows => this.schedules.set(rows)); } });
   }
   removeSchedule(row: any) {
     const org = this.orgs.active(); if (!org || !confirm(`Delete schedule "${row.name}"?`)) return;

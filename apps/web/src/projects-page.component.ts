@@ -3,9 +3,10 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { OrganizationsService } from './organizations.service';
 import { ProjectsService } from './projects.service';
+import { I18nService } from './i18n.service';
 @Component({selector:'nabops-projects-page',standalone:true,imports:[CommonModule,FormsModule],templateUrl:'./projects-page.component.html'})
 export class ProjectsPageComponent implements OnInit {
- orgs=inject(OrganizationsService);api=inject(ProjectsService);projects=signal<any[]>([]);loading=signal(false);modal=signal(false);selected=signal<any|null>(null);error=signal('');
+ orgs=inject(OrganizationsService);api=inject(ProjectsService);i18n=inject(I18nService);projects=signal<any[]>([]);loading=signal(false);modal=signal(false);selected=signal<any|null>(null);error=signal('');
  search='';statusFilter='ALL';form:any={name:'',description:'',priority:'MEDIUM',status:'PLANNING',startDate:'',targetDate:''};milestoneForm:any={name:'',description:'',dueDate:''};
  private sync=effect(()=>{const org=this.orgs.active();if(org)this.load(org.id);});
  ngOnInit(){if(!this.orgs.active())this.orgs.load();}

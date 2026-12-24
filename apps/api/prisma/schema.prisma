@@ -63,6 +63,13 @@ model Organization {
   industry String?
   size String?
   timezone String @default("Asia/Riyadh")
+  allowedEmailDomains String[] @default([])
+  ssoEnabled Boolean @default(false)
+  ssoProvider String?
+  ssoIssuerUrl String?
+  ssoClientId String?
+  ssoClientSecretEncrypted String?
+  ssoClientSecretHint String?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
   memberships Membership[]
@@ -74,6 +81,7 @@ model Organization {
   capacityAllocations CapacityAllocation[]
   savedReportViews SavedReportView[]
   reportSchedules ReportSchedule[]
+  assistantActions AssistantAction[]
 }
 model Membership {
   id String @id @default(cuid())
@@ -320,5 +328,42 @@ model ReportSchedule {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  runs ReportScheduleRun[]
   @@index([organizationId, enabled])
+}
+
+model ReportScheduleRun {
+  id String @id @default(cuid())
+  scheduleId String
+  status String @default("RUNNING")
+  recipients String[] @default([])
+  deliveryStatus String @default("SKIPPED")
+  deliveryDetail String?
+  rowCount Int @default(0)
+  fileName String?
+  errorMessage String?
+  startedAt DateTime @default(now())
+  completedAt DateTime?
+  schedule ReportSchedule @relation(fields: [scheduleId], references: [id], onDelete: Cascade)
+  @@index([scheduleId, startedAt])
+}
+
+model AssistantAction {
+  id String @id @default(cuid())
+  organizationId String
+  requestedById String
+  actionType String
+  summary String
+  payload Json?
+  evidenceIds Json?
+  status String @default("PENDING")
+  result Json?
+  decidedById String?
+  decidedAt DateTime?
+  executedAt DateTime?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  @@index([organizationId, status])
+  @@index([organizationId, createdAt])
 }

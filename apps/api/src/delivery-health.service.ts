@@ -82,8 +82,22 @@ export class DeliveryHealthService {
     await this.access(orgId, user.id, true);
     if (!body.predecessorProjectId || !body.successorProjectId || body.predecessorProjectId === body.successorProjectId) throw new BadRequestException('Choose two different projects');
     const ids = [body.predecessorProjectId, body.successorProjectId];
-    const projects = await this.db.project.findMany({ where: { organizationId: orgId, id: { in: ids } }, select: { id: true } });
+    const [projects, existing] = await Promise.all([
+      this.db.project.findMany({ where: { organizationId: orgId, id: { in: ids } }, select: { id: true } }),
+      this.db.projectDependency.findMany({ where: { organizationId: orgId }, select: { predecessorProjectId: true, successorProjectId: true } })
+    ]);
     if (projects.length !== 2) throw new NotFoundException('One or more projects were not found in this workspace');
+    if (existing.some(d => d.predecessorProjectId === ids[0] && d.successorProjectId === ids[1])) throw new BadRequestException('This dependency already exists');
+    const adjacency = new Map<string, string[]>();
+    for (const d of existing) adjacency.set(d.predecessorProjectId, [...(adjacency.get(d.predecessorProjectId) || []), d.successorProjectId]);
+    const stack = [ids[1]]; const seen = new Set<string>();
+    while (stack.length) {
+      const current = stack.pop()!;
+      if (current === ids[0]) throw new BadRequestException('This dependency would create a cycle between projects');
+      if (seen.has(current)) continue;
+      seen.add(current);
+      for (const next of adjacency.get(current) || []) stack.push(next);
+    }
     return this.db.projectDependency.create({ data: { organizationId: orgId, predecessorProjectId: ids[0], successorProjectId: ids[1], description: String(body.description || '').slice(0, 500) || null } });
   }
   async removeDependency(orgId: string, user: any, id: string) {
