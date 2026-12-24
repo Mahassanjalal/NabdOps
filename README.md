@@ -20,6 +20,39 @@
 
 > Workspace overview, portfolio, delivery health, team capacity, and report screens use live workspace data. Invitations and scheduled reports send email when `EMAIL_API_KEY` is configured; without it, links still work and runs record that delivery was skipped.
 
+## Screenshots
+
+The `screenshots/` folder contains captures of the running application.
+
+### Landing, auth, and dashboard
+- Landing page: ![Landing](screenshots/landing.png)
+- Login: ![Login](screenshots/login-new.png)
+- Dashboard overview: ![Dashboard](screenshots/dashboard-new.png)
+- Projects: ![Projects](screenshots/projects-new.png)
+- Reports: ![Reports](screenshots/reports-new.png)
+
+### Core screens
+- Overview: ![Overview](screenshots/03-overview.png)
+- Projects: ![Projects](screenshots/04-projects.png)
+- Project detail: ![Project detail](screenshots/05-project-detail.png)
+- Delivery health: ![Delivery health](screenshots/06-delivery-health.png)
+- Team capacity: ![Team capacity](screenshots/07-team-capacity.png)
+- Integrations: ![Integrations](screenshots/08-integrations.png)
+- AI assistant: ![Assistant](screenshots/09-assistant.png)
+- Assistant answer: ![Assistant answer](screenshots/10-assistant-answer.png)
+- Assistant approved action: ![Assistant approved](screenshots/11-assistant-approved.png)
+- Reports: ![Reports](screenshots/12-reports.png)
+- Reports portfolio: ![Reports portfolio](screenshots/13-reports-portfolio.png)
+- Reports run now: ![Reports run](screenshots/14-reports-run.png)
+- Team & access: ![Team & access](screenshots/15-team-access.png)
+- Organization: ![Organization](screenshots/16-organization.png)
+- Organization audit: ![Organization audit](screenshots/17-organization-audit.png)
+- Invitation acceptance: ![Invite](screenshots/18-invite.png)
+- Arabic overview: ![Arabic overview](screenshots/19-overview-arabic.png)
+- Arabic reports: ![Arabic reports](screenshots/20-reports-arabic.png)
+- Refreshed overview: ![Refreshed overview](screenshots/21-overview-refresh.png)
+- Refreshed reports: ![Refreshed reports](screenshots/22-reports-refresh.png)
+
 ## Repository layout
 
 - `apps/web` — Angular application.
