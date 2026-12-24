@@ -11,12 +11,28 @@ export class TeamCapacityPageComponent implements OnInit {
   allocationOpen = signal(false); profileOpen = signal(false); selectedMember = signal<any>(null); editingAllocation = signal<string | null>(null);
   ptoOpen = signal(false); ptoEntries = signal<any[]>([]); editingPto = signal<string | null>(null);
   pto: any = { membershipId: '', startDate: '', endDate: '', type: 'PTO', notes: '' };
+  whatIfOpen = signal(false); whatIfLoading = signal(false); whatIfResult = signal<any>(null);
+  balancing = signal<any>(null);
+  whatIf: any = { membershipId: '', adjustment: -20, ptoDays: 0, weekIndex: 0 };
   search = ''; filter = 'ALL'; weeks = 6;
   allocation: any = { membershipId: '', projectId: '', weeklyHours: 8, startDate: '', endDate: '', notes: '' };
   profile: any = { weeklyCapacityHours: 40, title: '', skills: '' };
   private sync = effect(() => { const org = this.orgs.active(); if (org) this.load(org.id); });
   ngOnInit() { if (!this.orgs.active()) this.orgs.load(); }
-  load(orgId: string) { this.loading.set(true); this.error.set(''); this.api.overview(orgId, '', this.weeks).subscribe({ next: value => { this.data.set(value); this.loading.set(false); }, error: e => { this.error.set(e.error?.message || 'Unable to load team capacity'); this.loading.set(false); } }); this.api.listPto(orgId).subscribe({ next: v => this.ptoEntries.set(v || []), error: () => {} }); }
+  load(orgId: string) { this.loading.set(true); this.error.set(''); this.api.overview(orgId, '', this.weeks).subscribe({ next: value => { this.data.set(value); this.loading.set(false); }, error: e => { this.error.set(e.error?.message || 'Unable to load team capacity'); this.loading.set(false); } }); this.api.listPto(orgId).subscribe({ next: v => this.ptoEntries.set(v || []), error: () => {} }); this.api.balancing(orgId).subscribe({ next: v => this.balancing.set(v), error: () => this.balancing.set(null) }); }
+  runWhatIf() {
+    const org = this.orgs.active(); if (!org) return;
+    this.whatIfLoading.set(true); this.error.set('');
+    const payload: any = {
+      membershipIds: this.whatIf.membershipId ? [this.whatIf.membershipId] : [],
+      capacityAdjustmentPercent: Number(this.whatIf.adjustment) || 0,
+      additionalPtoDays: Number(this.whatIf.ptoDays) || 0,
+      weekIndex: Number(this.whatIf.weekIndex) || 0,
+      weeks: this.weeks
+    };
+    this.api.whatIf(org.id, payload).subscribe({ next: result => { this.whatIfResult.set(result); this.whatIfLoading.set(false); }, error: e => { this.whatIfLoading.set(false); this.error.set(e.error?.message || 'Could not run the capacity scenario'); } });
+  }
+  scenarioClass(value: number) { return value > 100 ? 'text-rose-600' : value >= 90 ? 'text-amber-600' : 'text-emerald-600'; }
   get summary() { return this.data()?.summary || {}; }
   get members() { return (this.data()?.members || []).filter((m: any) => (this.filter === 'ALL' || (this.filter === 'OVER' ? m.currentWeek.overallocated : m.role === this.filter)) && (m.displayName + ' ' + m.email + ' ' + m.title + ' ' + m.skills.join(' ')).toLowerCase().includes(this.search.toLowerCase())); }
   get projects() { return this.data()?.projects || []; }

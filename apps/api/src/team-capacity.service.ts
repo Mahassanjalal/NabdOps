@@ -191,6 +191,144 @@ export class TeamCapacityService {
     await this.audit(orgId, user.id, 'capacity.pto.deleted', 'pto_entry', id);
     return { success: true };
   }
+  async whatIf(orgId: string, user: any, body: any) {
+    await this.access(orgId, user.id);
+    const horizon = Math.min(12, Math.max(1, Number.parseInt(String(body?.weeks ?? 6), 10) || 6));
+    const data = await this.overview(orgId, user, undefined, String(horizon));
+    const adjustment = Math.max(-100, Math.min(100, Number(body?.capacityAdjustmentPercent ?? 0) || 0));
+    const extraPtoDays = Math.max(0, Math.min(30, Number(body?.additionalPtoDays ?? 0) || 0));
+    const weekIndex = Math.max(0, Math.min(horizon - 1, Number.parseInt(String(body?.weekIndex ?? 0), 10) || 0));
+    const ids: string[] = Array.isArray(body?.membershipIds) && body.membershipIds.length
+      ? body.membershipIds.map((value: any) => String(value))
+      : data.members.filter((member: any) => member.isActive).map((member: any) => member.membershipId);
+    const selected = new Set(ids);
+
+    const scenarioMembers = data.members.map((member: any) => {
+      if (!member.isActive || !selected.has(member.membershipId)) return member;
+      const forecast = member.forecast.map((week: any, index: number) => {
+        const capacityHours = Math.max(0, Math.round((week.capacityHours * (1 + adjustment / 100) - (index === weekIndex ? extraPtoDays * 8 : 0)) * 10) / 10);
+        const utilization = capacityHours ? Math.round(week.allocatedHours / capacityHours * 100) : (week.allocatedHours ? 100 : 0);
+        return { ...week, capacityHours, utilization, availableHours: Math.round((capacityHours - week.allocatedHours) * 10) / 10, overallocated: week.allocatedHours > capacityHours };
+      });
+      return { ...member, forecast, currentWeek: forecast[0] };
+    });
+
+    const weekly = data.weeks.map((week: any, index: number) => {
+      const active = scenarioMembers.filter((member: any) => member.isActive);
+      const capacityHours = active.reduce((sum: number, member: any) => sum + member.forecast[index].capacityHours, 0);
+      const allocatedHours = active.reduce((sum: number, member: any) => sum + member.forecast[index].allocatedHours, 0);
+      const baseline = week;
+      return {
+        weekStart: week.weekStart, label: week.label,
+        baselineCapacityHours: Math.round(baseline.capacityHours * 10) / 10,
+        baselineUtilization: baseline.utilization,
+        scenarioCapacityHours: Math.round(capacityHours * 10) / 10,
+        scenarioUtilization: capacityHours ? Math.round(allocatedHours / capacityHours * 100) : (allocatedHours ? 100 : 0),
+        allocatedHours: Math.round(allocatedHours * 10) / 10,
+        overallocatedMembers: active.filter((member: any) => member.forecast[index].overallocated).length
+      };
+    });
+
+    const week = weekly[weekIndex];
+    const newlyOverloaded = scenarioMembers
+      .filter((member: any) => member.isActive && selected.has(member.membershipId) && member.forecast[weekIndex].overallocated && !data.members.find((base: any) => base.membershipId === member.membershipId)?.forecast[weekIndex].overallocated)
+      .map((member: any) => ({
+        membershipId: member.membershipId, displayName: member.displayName,
+        utilization: member.forecast[weekIndex].utilization,
+        overallocatedHours: Math.round((member.forecast[weekIndex].allocatedHours - member.forecast[weekIndex].capacityHours) * 10) / 10,
+        projects: member.allocations.filter((allocation: any) => new Date(allocation.startDate) <= new Date(week.weekStart) && new Date(allocation.endDate) >= new Date(week.weekStart)).map((allocation: any) => allocation.projectName)
+      }));
+
+    const impactedProjects = new Map<string, { projectId: string; projectName: string; hours: number }>();
+    for (const member of scenarioMembers) {
+      if (!member.isActive || !selected.has(member.membershipId)) continue;
+      for (const allocation of member.allocations) {
+        if (new Date(allocation.startDate) > new Date(week.weekStart) || new Date(allocation.endDate) < new Date(week.weekStart)) continue;
+        const current = impactedProjects.get(allocation.projectId) || { projectId: allocation.projectId, projectName: allocation.projectName, hours: 0 };
+        current.hours = Math.round((current.hours + allocation.weeklyHours) * 10) / 10;
+        impactedProjects.set(allocation.projectId, current);
+      }
+    }
+
+    return {
+      generatedAt: new Date().toISOString(),
+      scenario: {
+        adjustmentPercent: adjustment,
+        additionalPtoDays: extraPtoDays,
+        weekIndex,
+        memberCount: selected.size,
+        weeks: weekly,
+        deltaCapacityHours: Math.round((week.scenarioCapacityHours - week.baselineCapacityHours) * 10) / 10,
+        deltaUtilization: week.scenarioUtilization - week.baselineUtilization,
+        overallocatedMembers: week.overallocatedMembers,
+        newlyOverloaded,
+        impactedProjects: [...impactedProjects.values()].sort((a, b) => b.hours - a.hours).slice(0, 10)
+      },
+      assumptions: [
+        'One full-time day is 8 hours of capacity.',
+        'Extra time off applies to the selected week only.',
+        'Allocations do not change in the scenario; only available capacity changes.',
+        'The scenario does not move work between people.'
+      ]
+    };
+  }
+
+  async balancing(orgId: string, user: any) {
+    await this.access(orgId, user.id);
+    const data = await this.overview(orgId, user, undefined, '2');
+    const active = data.members.filter((member: any) => member.isActive);
+    const freeHours = new Map<string, number>();
+    for (const member of active) freeHours.set(member.membershipId, Math.max(0, member.forecast[0].availableHours));
+    const suggestions: any[] = [];
+    let unresolvedHours = 0;
+    for (const member of active) {
+      const week = member.forecast[0];
+      const excess = Math.round((week.allocatedHours - week.capacityHours) * 10) / 10;
+      if (excess < 1) continue;
+      let needed = excess;
+      const allocations = [...member.allocations].sort((a: any, b: any) => b.weeklyHours - a.weeklyHours);
+      for (const allocation of allocations) {
+        if (needed < 1) break;
+        const candidates = active
+          .filter((candidate: any) => candidate.membershipId !== member.membershipId)
+          .filter((candidate: any) => !candidate.allocations.some((existing: any) => existing.projectId === allocation.projectId))
+          .filter((candidate: any) => (freeHours.get(candidate.membershipId) || 0) >= 1)
+          .map((candidate: any) => ({
+            candidate,
+            free: freeHours.get(candidate.membershipId) || 0,
+            sharedSkills: (member.skills || []).filter((skill: string) => (candidate.skills || []).includes(skill))
+          }))
+          .sort((a: any, b: any) => (b.sharedSkills.length - a.sharedSkills.length) || (b.free - a.free));
+        const best = candidates[0];
+        if (!best) continue;
+        const hours = Math.round(Math.min(allocation.weeklyHours, needed, best.free) * 10) / 10;
+        if (hours < 1) continue;
+        freeHours.set(best.candidate.membershipId, best.free - hours);
+        needed = Math.round((needed - hours) * 10) / 10;
+        suggestions.push({
+          projectId: allocation.projectId,
+          projectName: allocation.projectName,
+          fromMembershipId: member.membershipId,
+          fromName: member.displayName,
+          toMembershipId: best.candidate.membershipId,
+          toName: best.candidate.displayName,
+          hours,
+          sharedSkills: best.sharedSkills,
+          reason: best.sharedSkills.length
+            ? `Moves ${hours}h to a member with matching ${best.sharedSkills.join(', ')} skills and free capacity.`
+            : `Moves ${hours}h to a member with free capacity. Add skills to profiles for better matches.`
+        });
+      }
+      if (needed >= 1) unresolvedHours = Math.round((unresolvedHours + needed) * 10) / 10;
+    }
+    return {
+      generatedAt: new Date().toISOString(),
+      overallocatedCount: active.filter((member: any) => member.forecast[0].overallocated).length,
+      unresolvedHours,
+      suggestions: suggestions.slice(0, 20)
+    };
+  }
+
   private audit(organizationId: string, actorId: string, action: string, resource: string, resourceId: string, metadata?: any) {
     return this.db.auditEvent.create({ data: { organizationId, actorId, action, resource, resourceId, metadata } });
   }
