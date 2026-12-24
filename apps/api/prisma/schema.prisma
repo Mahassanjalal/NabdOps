@@ -72,6 +72,8 @@ model Organization {
   integrations IntegrationConnection[]
   capacityProfiles TeamCapacityProfile[]
   capacityAllocations CapacityAllocation[]
+  savedReportViews SavedReportView[]
+  reportSchedules ReportSchedule[]
 }
 model Membership {
   id String @id @default(cuid())
@@ -286,4 +288,37 @@ model CapacityAllocation {
   @@index([organizationId, startDate, endDate])
   @@index([membershipId, startDate, endDate])
   @@index([projectId])
+}
+
+model SavedReportView {
+  id String @id @default(cuid())
+  organizationId String
+  name String
+  reportType String @default("PORTFOLIO")
+  filters Json?
+  isShared Boolean @default(true)
+  createdById String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  @@unique([organizationId, name])
+  @@index([organizationId, reportType])
+}
+
+model ReportSchedule {
+  id String @id @default(cuid())
+  organizationId String
+  name String
+  reportType String @default("PORTFOLIO")
+  frequency String @default("WEEKLY")
+  recipients String[] @default([])
+  filters Json?
+  enabled Boolean @default(true)
+  nextRunAt DateTime
+  lastRunAt DateTime?
+  createdById String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  @@index([organizationId, enabled])
 }

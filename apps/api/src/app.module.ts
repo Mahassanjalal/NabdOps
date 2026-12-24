@@ -7,6 +7,7 @@ import { ProjectsModule } from './projects.module';
 import { IntegrationsModule } from './integrations.module';
 import { DeliveryHealthModule } from './delivery-health.module';
 import { TeamCapacityModule } from './team-capacity.module';
+import { ReportsModule } from './reports.module';
 import { HealthController } from './health.controller';
-@Module({ imports: [ConfigModule.forRoot({ isGlobal: true }), PrismaModule, AuthModule, OrganizationsModule, ProjectsModule, IntegrationsModule, DeliveryHealthModule, TeamCapacityModule], controllers: [HealthController] })
+@Module({ imports: [ConfigModule.forRoot({ isGlobal: true }), PrismaModule, AuthModule, OrganizationsModule, ProjectsModule, IntegrationsModule, DeliveryHealthModule, TeamCapacityModule, ReportsModule], controllers: [HealthController] })
 export class AppModule {}
