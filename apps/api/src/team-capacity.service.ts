@@ -1,0 +1,145 @@
+import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { PrismaService } from './prisma.module';
+
+const DAY = 86400000;
+@Injectable()
+export class TeamCapacityService {
+  constructor(private readonly db: PrismaService) {}
+  private async access(orgId: string, userId: string, write = false) {
+    const member = await this.db.membership.findUnique({ where: { organizationId_userId: { organizationId: orgId, userId } } });
+    if (!member) throw new NotFoundException('Workspace not found');
+    if (write && !['OWNER', 'ADMIN', 'MANAGER'].includes(member.role)) throw new ForbiddenException('Only workspace owners, admins, and managers can change team capacity');
+  }
+  private startOfWeek(value: Date) {
+    const d = new Date(Date.UTC(value.getUTCFullYear(), value.getUTCMonth(), value.getUTCDate()));
+    const day = d.getUTCDay();
+    d.setUTCDate(d.getUTCDate() - ((day + 6) % 7));
+    return d;
+  }
+  private dateOnly(value: Date) { return value.toISOString().slice(0, 10); }
+  private weeks(from: Date, count: number) {
+    const first = this.startOfWeek(from);
+    return Array.from({ length: count }, (_, i) => {
+      const start = new Date(first.getTime() + i * 7 * DAY);
+      const end = new Date(start.getTime() + 6 * DAY);
+      return { start, end, key: this.dateOnly(start), label: start.toLocaleDateString('en', { month: 'short', day: 'numeric', timeZone: 'UTC' }) };
+    });
+  }
+  async overview(orgId: string, user: any, fromValue?: string, weeksValue?: string) {
+    await this.access(orgId, user.id);
+    const from = fromValue && !Number.isNaN(Date.parse(fromValue)) ? new Date(fromValue) : new Date();
+    const count = Math.min(12, Math.max(1, Number.parseInt(weeksValue || '6', 10) || 6));
+    const weeks = this.weeks(from, count);
+    const rangeStart = weeks[0].start;
+    const rangeEnd = weeks[weeks.length - 1].end;
+    const [members, projects, allocations] = await Promise.all([
+      this.db.membership.findMany({
+        where: { organizationId: orgId },
+        include: { user: { select: { id: true, displayName: true, email: true, isActive: true } }, capacityProfile: true },
+        orderBy: { joinedAt: 'asc' }
+      }),
+      this.db.project.findMany({ where: { organizationId: orgId, status: { not: 'ARCHIVED' } }, select: { id: true, name: true, key: true, status: true, priority: true, targetDate: true }, orderBy: { name: 'asc' } }),
+      this.db.capacityAllocation.findMany({
+        where: { organizationId: orgId, startDate: { lte: rangeEnd }, endDate: { gte: rangeStart } },
+        include: { project: { select: { id: true, name: true, key: true, status: true } }, membership: { select: { id: true, user: { select: { displayName: true, email: true } }, capacityProfile: true } } },
+        orderBy: [{ startDate: 'asc' }, { createdAt: 'asc' }]
+      })
+    ]);
+    const memberRows = members.map(member => {
+      const profile = member.capacityProfile;
+      const capacityHours = profile?.weeklyCapacityHours ?? 40;
+      const assigned = allocations.filter(a => a.membershipId === member.id);
+      const forecast = weeks.map(week => {
+        const active = assigned.filter(a => new Date(a.startDate) <= week.end && new Date(a.endDate) >= week.start);
+        const allocatedHours = active.reduce((sum, a) => sum + a.weeklyHours, 0);
+        const utilization = capacityHours ? Math.round(allocatedHours / capacityHours * 100) : 0;
+        return { weekStart: week.key, label: week.label, capacityHours, allocatedHours: Math.round(allocatedHours * 10) / 10, availableHours: Math.round((capacityHours - allocatedHours) * 10) / 10, utilization, overallocated: allocatedHours > capacityHours };
+      });
+      const current = forecast[0];
+      return {
+        membershipId: member.id, userId: member.userId, displayName: member.user.displayName, email: member.user.email,
+        isActive: member.user.isActive, role: member.role, title: profile?.title || member.title || '',
+        skills: profile?.skills || [], weeklyCapacityHours: capacityHours, profileConfigured: !!profile,
+        currentWeek: current, forecast,
+        allocations: assigned.map(a => ({ id: a.id, projectId: a.projectId, projectName: a.project.name, projectKey: a.project.key, weeklyHours: a.weeklyHours, startDate: a.startDate, endDate: a.endDate, notes: a.notes }))
+      };
+    });
+    const weekly = weeks.map((week, index) => {
+      const rows = memberRows.filter(m => m.isActive);
+      const capacityHours = rows.reduce((sum, m) => sum + m.forecast[index].capacityHours, 0);
+      const allocatedHours = rows.reduce((sum, m) => sum + m.forecast[index].allocatedHours, 0);
+      return { weekStart: week.key, label: week.label, capacityHours, allocatedHours: Math.round(allocatedHours * 10) / 10, utilization: capacityHours ? Math.round(allocatedHours / capacityHours * 100) : 0, overallocatedMembers: rows.filter(m => m.forecast[index].overallocated).length };
+    });
+    const activeMembers = memberRows.filter(m => m.isActive);
+    const currentAllocated = activeMembers.reduce((sum, m) => sum + m.currentWeek.allocatedHours, 0);
+    const currentCapacity = activeMembers.reduce((sum, m) => sum + m.currentWeek.capacityHours, 0);
+    return {
+      generatedAt: new Date().toISOString(),
+      summary: {
+        memberCount: activeMembers.length, configuredProfiles: activeMembers.filter(m => m.profileConfigured).length,
+        currentCapacityHours: currentCapacity, currentAllocatedHours: Math.round(currentAllocated * 10) / 10,
+        currentAvailableHours: Math.round((currentCapacity - currentAllocated) * 10) / 10,
+        currentUtilization: currentCapacity ? Math.round(currentAllocated / currentCapacity * 100) : 0,
+        overallocatedMembers: activeMembers.filter(m => m.currentWeek.overallocated).length,
+        plannedAllocations: allocations.length
+      },
+      weeks: weekly, members: memberRows, projects
+    };
+  }
+  async upsertProfile(orgId: string, user: any, membershipId: string, body: any) {
+    await this.access(orgId, user.id, true);
+    const member = await this.db.membership.findFirst({ where: { id: membershipId, organizationId: orgId } });
+    if (!member) throw new NotFoundException('Team member not found');
+    const weeklyCapacityHours = Number(body.weeklyCapacityHours);
+    if (!Number.isFinite(weeklyCapacityHours) || weeklyCapacityHours < 1 || weeklyCapacityHours > 80) throw new BadRequestException('Weekly capacity must be between 1 and 80 hours');
+    const skills = String(body.skills || '').split(',').map(x => x.trim()).filter(Boolean).slice(0, 20);
+    const result = await this.db.teamCapacityProfile.upsert({
+      where: { membershipId }, create: { organizationId: orgId, membershipId, weeklyCapacityHours, title: body.title?.trim() || null, skills },
+      update: { weeklyCapacityHours, title: body.title?.trim() || null, skills }
+    });
+    await this.audit(orgId, user.id, 'capacity.profile.updated', 'team_capacity_profile', result.id, { membershipId, weeklyCapacityHours });
+    return result;
+  }
+  private async validateAllocation(orgId: string, membershipId: string, projectId: string, startDate: Date, endDate: Date, weeklyHours: number) {
+    if (!Number.isFinite(weeklyHours) || weeklyHours < 0.5 || weeklyHours > 80) throw new BadRequestException('Weekly allocation must be between 0.5 and 80 hours');
+    if (Number.isNaN(startDate.getTime()) || Number.isNaN(endDate.getTime()) || endDate < startDate) throw new BadRequestException('A valid date range is required');
+    const [member, project] = await Promise.all([
+      this.db.membership.findFirst({ where: { id: membershipId, organizationId: orgId }, include: { user: true } }),
+      this.db.project.findFirst({ where: { id: projectId, organizationId: orgId } })
+    ]);
+    if (!member || !member.user.isActive) throw new NotFoundException('Active team member not found in this workspace');
+    if (!project || project.status === 'ARCHIVED') throw new NotFoundException('Active project not found in this workspace');
+  }
+  async createAllocation(orgId: string, user: any, body: any) {
+    await this.access(orgId, user.id, true);
+    const startDate = new Date(body.startDate), endDate = new Date(body.endDate), weeklyHours = Number(body.weeklyHours);
+    await this.validateAllocation(orgId, body.membershipId, body.projectId, startDate, endDate, weeklyHours);
+    const row = await this.db.capacityAllocation.create({ data: { organizationId: orgId, membershipId: body.membershipId, projectId: body.projectId, weeklyHours, startDate, endDate, notes: body.notes?.trim() || null, createdById: user.id } });
+    await this.audit(orgId, user.id, 'capacity.allocation.created', 'capacity_allocation', row.id, { membershipId: row.membershipId, projectId: row.projectId, weeklyHours });
+    return row;
+  }
+  async updateAllocation(orgId: string, user: any, id: string, body: any) {
+    await this.access(orgId, user.id, true);
+    const existing = await this.db.capacityAllocation.findFirst({ where: { id, organizationId: orgId } });
+    if (!existing) throw new NotFoundException('Allocation not found');
+    const startDate = body.startDate ? new Date(body.startDate) : existing.startDate;
+    const endDate = body.endDate ? new Date(body.endDate) : existing.endDate;
+    const weeklyHours = body.weeklyHours === undefined ? existing.weeklyHours : Number(body.weeklyHours);
+    const projectId = body.projectId || existing.projectId;
+    await this.validateAllocation(orgId, existing.membershipId, projectId, startDate, endDate, weeklyHours);
+    const row = await this.db.capacityAllocation.update({ where: { id }, data: { startDate, endDate, weeklyHours, projectId, notes: body.notes === undefined ? undefined : body.notes?.trim() || null } });
+    await this.audit(orgId, user.id, 'capacity.allocation.updated', 'capacity_allocation', id, { projectId, weeklyHours });
+    return row;
+  }
+  async removeAllocation(orgId: string, user: any, id: string) {
+    await this.access(orgId, user.id, true);
+    const row = await this.db.capacityAllocation.findFirst({ where: { id, organizationId: orgId } });
+    if (!row) throw new NotFoundException('Allocation not found');
+    await this.db.capacityAllocation.delete({ where: { id } });
+    await this.audit(orgId, user.id, 'capacity.allocation.deleted', 'capacity_allocation', id);
+    return { success: true };
+  }
+  private audit(organizationId: string, actorId: string, action: string, resource: string, resourceId: string, metadata: any) {
+    return this.db.auditEvent.create({ data: { organizationId, actorId, action, resource, resourceId, metadata } });
+  }
+}
