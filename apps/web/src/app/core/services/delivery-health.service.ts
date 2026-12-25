@@ -1,5 +1,5 @@
 import { Injectable, inject } from '@angular/core';
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpParams } from '@angular/common/http';
 @Injectable({ providedIn: 'root' })
 export class DeliveryHealthService {
   private http = inject(HttpClient);
@@ -13,7 +13,7 @@ export class DeliveryHealthService {
   updateEscalation(orgId: string, id: string, body: any) { return this.http.patch<any>(`/api/organizations/${orgId}/delivery-health/escalations/${id}`, body); }
   addDependency(orgId: string, body: any) { return this.http.post<any>(`/api/organizations/${orgId}/delivery-health/dependencies`, body); }
   removeDependency(orgId: string, id: string) { return this.http.delete<any>(`/api/organizations/${orgId}/delivery-health/dependencies/${id}`); }
-  mitigations(orgId: string) { return this.http.get<any[]>(`/api/organizations/${orgId}/delivery-health/mitigations`); }
+  mitigations(orgId: string) { return this.http.get<any[]>(`/api/organizations/${orgId}/delivery-health/mitigations`,{params:new HttpParams().set('limit','200')}); }
   createMitigation(orgId: string, body: any) { return this.http.post<any>(`/api/organizations/${orgId}/delivery-health/mitigations`, body); }
   updateMitigation(orgId: string, id: string, body: any) { return this.http.patch<any>(`/api/organizations/${orgId}/delivery-health/mitigations/${id}`, body); }
   removeMitigation(orgId: string, id: string) { return this.http.delete<any>(`/api/organizations/${orgId}/delivery-health/mitigations/${id}`); }

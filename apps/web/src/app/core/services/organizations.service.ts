@@ -6,7 +6,7 @@ export class OrganizationsService {
   private http=inject(HttpClient); workspaces=signal<Workspace[]>([]); active=signal<Workspace|null>(null);
   load(){this.refresh();}
   refresh(activeId?:string){this.http.get<Workspace[]>('/api/organizations').subscribe(rows=>{this.workspaces.set(rows);if(activeId){const found=rows.find(r=>r.id===activeId);if(found)this.active.set(found);}else if((!this.active()||!rows.some(r=>r.id===this.active()?.id))&&rows.length)this.active.set(rows[0]);});}
-  members(id:string){return this.http.get<any[]>(`/api/organizations/${id}/members`);}
+  members(id:string){return this.http.get<any[]>(`/api/organizations/${id}/members`,{params:new HttpParams().set('limit','200')});}
   invitations(id:string){return this.http.get<any[]>(`/api/organizations/${id}/invitations`);}
   revokeInvitation(id:string,invitationId:string){return this.http.delete<any>(`/api/organizations/${id}/invitations/${invitationId}`);}
   acceptInvite(token:string){return this.http.post<any>(`/api/organizations/invitations/${encodeURIComponent(token)}/accept`,{});}

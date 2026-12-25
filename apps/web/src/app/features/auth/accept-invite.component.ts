@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { OrganizationsService } from '../../core/services/organizations.service';
 import { I18nService } from '../../core/i18n/i18n.service';
+import { AuthSessionService } from '../../core/auth/auth-session.service';
 @Component({
   selector: 'signeva-accept-invite', standalone: true, imports: [CommonModule, RouterLink],
   template: `<main class="grid min-h-screen place-items-center bg-slate-50 p-6"><div class="w-full max-w-md rounded-2xl border bg-white p-8 text-center">
@@ -20,12 +21,12 @@ import { I18nService } from '../../core/i18n/i18n.service';
   </div></main>`
 })
 export class AcceptInviteComponent implements OnInit {
-  orgs = inject(OrganizationsService); route = inject(ActivatedRoute); router = inject(Router); i18n = inject(I18nService);
+  orgs = inject(OrganizationsService); route = inject(ActivatedRoute); router = inject(Router); i18n = inject(I18nService); session = inject(AuthSessionService);
   token = ''; nextUrl = ''; signedIn = false; loading = signal(false); error = signal('');
   ngOnInit() {
     this.token = this.route.snapshot.paramMap.get('token') || '';
     this.nextUrl = `/invite/${this.token}`;
-    this.signedIn = !!sessionStorage.getItem('signeva.accessToken');
+    this.session.ensureLoaded().then(user => { this.signedIn = !!user; });
     if (!this.token) this.error.set('Invitation token is missing.');
   }
   accept() {
