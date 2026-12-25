@@ -6,8 +6,20 @@ import { DeliveryHealthService } from './delivery-health.service';
 export class DeliveryHealthController {
   constructor(private readonly service: DeliveryHealthService) {}
   @Get() overview(@Param('orgId') orgId: string, @Req() req: any) { return this.service.overview(orgId, req.user); }
-    @Get('anomalies') anomalies(@Param('orgId') orgId: string, @Req() req: any) {
+  @Get('anomalies') anomalies(@Param('orgId') orgId: string, @Req() req: any) {
     return this.service.anomalies(orgId, req.user);
+  }
+  @Get('anomaly-settings') anomalySettings(@Param('orgId') orgId: string, @Req() req: any) {
+    return this.service.anomalySettings(orgId, req.user);
+  }
+  @Patch('anomaly-settings') updateAnomalySettings(@Param('orgId') orgId: string, @Req() req: any, @Body() body: any) {
+    return this.service.updateAnomalySettings(orgId, req.user, body);
+  }
+  @Post('anomalies/snooze') snooze(@Param('orgId') orgId: string, @Req() req: any, @Body() body: any) {
+    return this.service.snoozeAnomaly(orgId, req.user, body);
+  }
+  @Delete('anomalies/snoozes/:id') unsnooze(@Param('orgId') orgId: string, @Param('id') id: string, @Req() req: any) {
+    return this.service.unsnoozeAnomaly(orgId, req.user, id);
   }
   @Get('mitigations') mitigations(@Param('orgId') orgId: string, @Req() req: any) {
     return this.service.mitigations(orgId, req.user);

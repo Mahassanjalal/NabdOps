@@ -10,6 +10,7 @@ export class ReportsPageComponent implements OnInit {
   data = signal<any>(null); loading = signal(false); error = signal(''); notice = signal('');
   views = signal<any[]>([]); schedules = signal<any[]>([]);
   drafts = signal<any[]>([]); shares = signal<any[]>([]); snapshots = signal<any[]>([]);
+  snapshotForce = false;
   draftOpen = signal(false); generating = signal(false);
   draftForm: any = { id: '', title: '', body: '', projectId: '', periodStart: '', periodEnd: '', status: 'DRAFT', evidence: [] };
   shareForm: any = { label: '', reportType: 'PORTFOLIO', expiresInDays: 30 };
@@ -46,7 +47,7 @@ export class ReportsPageComponent implements OnInit {
   createSnapshot() {
     const org = this.orgs.active(); if (!org) return;
     this.saving.set(true); this.error.set('');
-    this.api.createSnapshot(org.id, this.activeReportType).subscribe({
+    this.api.createSnapshot(org.id, this.activeReportType, this.snapshotForce).subscribe({
       next: snapshot => {
         this.saving.set(false);
         this.notice.set(`PDF snapshot created: ${snapshot.fileName}`);

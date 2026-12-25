@@ -79,6 +79,11 @@ model Organization {
   ssoClientId String?
   ssoClientSecretEncrypted String?
   ssoClientSecretHint String?
+  samlEntryPoint String?
+  samlIssuer String?
+  samlCertificate String?
+  staleDataHours Int @default(24)
+  anomalyThresholds Json?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
   memberships Membership[]
@@ -99,6 +104,9 @@ model Organization {
   statusDrafts StatusDraft[]
   shareLinks StakeholderShareLink[]
   reportSnapshots ReportSnapshot[]
+  projectHealthSnapshots ProjectHealthSnapshot[]
+  anomalySnoozes AnomalySnooze[]
+  publicHolidays PublicHoliday[]
 }
 model Membership {
   id String @id @default(cuid())
@@ -168,6 +176,43 @@ model Project {
   @@unique([organizationId, key])
   @@index([organizationId, status])
   @@index([ownerId])
+  healthSnapshots ProjectHealthSnapshot[]
+}
+model ProjectHealthSnapshot {
+  id String @id @default(cuid())
+  organizationId String
+  projectId String
+  score Int
+  health String
+  confidence Int @default(0)
+  createdAt DateTime @default(now())
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  @@index([projectId, createdAt])
+  @@index([organizationId, createdAt])
+}
+model AnomalySnooze {
+  id String @id @default(cuid())
+  organizationId String
+  anomalyKey String
+  projectId String?
+  until DateTime
+  createdById String
+  createdAt DateTime @default(now())
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  @@index([organizationId, until])
+}
+model PublicHoliday {
+  id String @id @default(cuid())
+  organizationId String
+  name String
+  date DateTime
+  region String?
+  createdById String
+  createdAt DateTime @default(now())
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  @@unique([organizationId, date, name])
+  @@index([organizationId, date])
 }
 model Milestone {
   id String @id @default(cuid())
@@ -185,6 +230,8 @@ model Milestone {
 enum IntegrationProvider {
   JIRA_CLOUD
   AZURE_DEVOPS
+  GITHUB_ISSUES
+  LINEAR
 }
 enum IntegrationConnectionStatus {
   PENDING
@@ -210,6 +257,8 @@ model IntegrationConnection {
  status IntegrationConnectionStatus @default(PENDING)
  lastSyncAt DateTime?
  lastError String?
+ syncIntervalMinutes Int @default(60)
+ fieldMapping Json?
  createdAt DateTime @default(now())
  updatedAt DateTime @updatedAt
  organization Organization @relation(fields:[organizationId],references:[id],onDelete:Cascade)
@@ -249,6 +298,7 @@ model IntegrationSyncRun {
  status IntegrationSyncStatus @default(RUNNING)
  startedAt DateTime @default(now())
  completedAt DateTime?
+ mode String @default("FULL")
  fetchedCount Int @default(0)
  createdCount Int @default(0)
  updatedCount Int @default(0)
