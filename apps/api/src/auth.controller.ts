@@ -23,6 +23,16 @@ export class AuthController {
     }
   }
   @Post('sso/exchange') ssoExchange(@Body() d: SsoExchangeDto) { return this.sso.exchange(d.code); }
+  @Get('saml/:slug/metadata') async samlMetadata(@Param('slug') slug: string, @Res() res: any) { const xml = await this.sso.samlMetadata(slug); res.type('application/xml').send(xml); }
+  @Post('saml/:slug/acs') async samlAcs(@Param('slug') slug: string, @Body() body: any, @Res() res: any) {
+    try {
+      const result = await this.sso.samlAcs(slug, body?.SAMLResponse);
+      return res.redirect(result.redirectUrl);
+    } catch (e: any) {
+      const message = encodeURIComponent(String(e?.message || 'SAML sign in failed').slice(0, 180));
+      return res.redirect(`${(process.env.APP_PUBLIC_URL || 'http://localhost:4200').replace(/\/$/, '')}/login?ssoError=${message}`);
+    }
+  }
   @UseGuards(AuthGuard('jwt')) @Get('me') me(@Req() r: any) { return r.user; }
   @UseGuards(AuthGuard('jwt')) @Post('logout') logout(@Req() r: any) { return this.auth.logout(r.user.id); }
 }

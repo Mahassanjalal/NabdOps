@@ -9,7 +9,7 @@ export class ReportsController {
   @Get('executive') executive(@Param('orgId') orgId: string, @Req() req: any) { return this.service.executive(orgId, req.user); }
   @Get('export') export(@Param('orgId') orgId: string, @Req() req: any, @Query('type') type?: string) { return this.service.export(orgId, req.user, type); }
   @Get('snapshots') snapshots(@Param('orgId') orgId: string, @Req() req: any) { return this.service.snapshots(orgId, req.user); }
-  @Post('snapshots') createSnapshot(@Param('orgId') orgId: string, @Req() req: any, @Body() dto: CreateReportSnapshotDto) { return this.service.createSnapshot(orgId, req.user, dto.reportType); }
+  @Post('snapshots') createSnapshot(@Param('orgId') orgId: string, @Req() req: any, @Body() dto: CreateReportSnapshotDto) { return this.service.createSnapshot(orgId, req.user, dto.reportType, !!dto.force); }
   @Get('snapshots/:id/file') snapshotFile(@Param('orgId') orgId: string, @Param('id') id: string, @Req() req: any) { return this.service.snapshotFile(orgId, req.user, id); }
   @Get('views') views(@Param('orgId') orgId: string, @Req() req: any) { return this.service.views(orgId, req.user); }
   @Post('views') createView(@Param('orgId') orgId: string, @Req() req: any, @Body() dto: CreateReportViewDto) { return this.service.createView(orgId, req.user, dto); }

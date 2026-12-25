@@ -2,6 +2,14 @@ import { BadRequestException, ForbiddenException, Injectable, NotFoundException 
 import { PrismaService } from './prisma.module';
 
 const DAY = 86400000;
+const HOLIDAY_PRESETS: Record<string, { name: string; month: number; day: number }[]> = {
+  SA: [{ name: 'Founding Day', month: 2, day: 22 }, { name: 'National Day', month: 9, day: 23 }],
+  AE: [{ name: "New Year's Day", month: 1, day: 1 }, { name: 'Commemoration Day', month: 11, day: 30 }, { name: 'National Day', month: 12, day: 2 }],
+  EG: [{ name: "New Year's Day", month: 1, day: 1 }, { name: 'Coptic Christmas', month: 1, day: 7 }, { name: 'Revolution Day', month: 1, day: 25 }, { name: 'Sinai Liberation Day', month: 4, day: 25 }, { name: 'Labour Day', month: 5, day: 1 }, { name: 'Revolution Day', month: 7, day: 23 }, { name: 'Armed Forces Day', month: 10, day: 6 }],
+  GB: [{ name: "New Year's Day", month: 1, day: 1 }, { name: 'Christmas Day', month: 12, day: 25 }, { name: 'Boxing Day', month: 12, day: 26 }],
+  US: [{ name: "New Year's Day", month: 1, day: 1 }, { name: 'Independence Day', month: 7, day: 4 }, { name: 'Veterans Day', month: 11, day: 11 }, { name: 'Christmas Day', month: 12, day: 25 }],
+  JO: [{ name: "New Year's Day", month: 1, day: 1 }, { name: 'Labour Day', month: 5, day: 1 }, { name: 'Independence Day', month: 5, day: 25 }, { name: 'Christmas Day', month: 12, day: 25 }]
+};
 @Injectable()
 export class TeamCapacityService {
   constructor(private readonly db: PrismaService) {}
@@ -32,7 +40,7 @@ export class TeamCapacityService {
     const weeks = this.weeks(from, count);
     const rangeStart = weeks[0].start;
     const rangeEnd = weeks[weeks.length - 1].end;
-    const [members, projects, allocations, ptoEntries] = await Promise.all([
+    const [members, projects, allocations, ptoEntries, holidays] = await Promise.all([
       this.db.membership.findMany({
         where: { organizationId: orgId },
         include: { user: { select: { id: true, displayName: true, email: true, isActive: true } }, capacityProfile: true },
@@ -44,28 +52,21 @@ export class TeamCapacityService {
         include: { project: { select: { id: true, name: true, key: true, status: true } }, membership: { select: { id: true, user: { select: { displayName: true, email: true } }, capacityProfile: true } } },
         orderBy: [{ startDate: 'asc' }, { createdAt: 'asc' }]
       }),
-      this.db.ptoEntry.findMany({ where: { organizationId: orgId, startDate: { lte: rangeEnd }, endDate: { gte: rangeStart } } })
+      this.db.ptoEntry.findMany({ where: { organizationId: orgId, startDate: { lte: rangeEnd }, endDate: { gte: rangeStart } } }),
+      this.db.publicHoliday.findMany({ where: { organizationId: orgId, date: { gte: rangeStart, lte: rangeEnd } } })
     ]);
     const memberRows = members.map(member => {
       const profile = member.capacityProfile;
       const capacityHours = profile?.weeklyCapacityHours ?? 40;
       const assigned = allocations.filter(a => a.membershipId === member.id);
       const memberPto = ptoEntries.filter(p => p.membershipId === member.id);
-      const ptoDaysInWeek = (week: { start: Date; end: Date }) => {
-        let days = 0;
-        for (const p of memberPto) {
-          const s = new Date(Math.max(new Date(p.startDate).getTime(), week.start.getTime()));
-          const e = new Date(Math.min(new Date(p.endDate).getTime(), week.end.getTime()));
-          if (e < s) continue;
-          days += Math.round((e.getTime() - s.getTime()) / 86400000) + 1;
-        }
-        return days;
-      };
+      const offEntries = [...memberPto, ...holidays.map(h => ({ startDate: h.date, endDate: h.date }))];
+      const dailyHours = capacityHours / 5;
       const forecast = weeks.map(week => {
         const active = assigned.filter(a => new Date(a.startDate) <= week.end && new Date(a.endDate) >= week.start);
         const allocatedHours = active.reduce((sum, a) => sum + a.weeklyHours, 0);
-        const ptoDays = ptoDaysInWeek(week);
-        const effectiveCapacity = Math.max(0, capacityHours - ptoDays * 8);
+        const ptoDays = this.unavailableWorkdays(offEntries, week.start, week.end).size;
+        const effectiveCapacity = Math.max(0, Math.round((capacityHours - ptoDays * dailyHours) * 10) / 10);
         const utilization = effectiveCapacity ? Math.round(allocatedHours / effectiveCapacity * 100) : 0;
         return { weekStart: week.key, label: week.label, capacityHours: effectiveCapacity, baseCapacityHours: capacityHours, ptoDays, allocatedHours: Math.round(allocatedHours * 10) / 10, availableHours: Math.round((effectiveCapacity - allocatedHours) * 10) / 10, utilization, overallocated: allocatedHours > effectiveCapacity };
       });
@@ -98,7 +99,8 @@ export class TeamCapacityService {
         overallocatedMembers: activeMembers.filter(m => m.currentWeek.overallocated).length,
         plannedAllocations: allocations.length
       },
-      weeks: weekly, members: memberRows, projects
+      weeks: weekly, members: memberRows, projects,
+      holidays: holidays.map(h => ({ id: h.id, name: h.name, date: h.date, region: h.region }))
     };
   }
   async upsertProfile(orgId: string, user: any, membershipId: string, body: any) {
@@ -190,6 +192,104 @@ export class TeamCapacityService {
     await this.db.ptoEntry.delete({ where: { id } });
     await this.audit(orgId, user.id, 'capacity.pto.deleted', 'pto_entry', id);
     return { success: true };
+  }
+  private unavailableWorkdays(entries: any[], start: Date, end: Date) {
+    const days = new Set<string>();
+    for (const entry of entries) {
+      const from = new Date(Math.max(new Date(entry.startDate).getTime(), start.getTime()));
+      const to = new Date(Math.min(new Date(entry.endDate).getTime(), end.getTime()));
+      if (to < from) continue;
+      const cursor = new Date(Date.UTC(from.getUTCFullYear(), from.getUTCMonth(), from.getUTCDate()));
+      const last = new Date(Date.UTC(to.getUTCFullYear(), to.getUTCMonth(), to.getUTCDate()));
+      while (cursor <= last) {
+        const day = cursor.getUTCDay();
+        if (day !== 0 && day !== 6) days.add(cursor.toISOString().slice(0, 10));
+        cursor.setUTCDate(cursor.getUTCDate() + 1);
+      }
+    }
+    return days;
+  }
+  async listHolidays(orgId: string, user: any, fromValue?: string, toValue?: string) {
+    await this.access(orgId, user.id);
+    const where: any = { organizationId: orgId };
+    const from = fromValue && !Number.isNaN(Date.parse(fromValue)) ? new Date(fromValue) : null;
+    const to = toValue && !Number.isNaN(Date.parse(toValue)) ? new Date(toValue) : null;
+    if (from || to) where.date = { ...(from ? { gte: from } : {}), ...(to ? { lte: to } : {}) };
+    return this.db.publicHoliday.findMany({ where, orderBy: { date: 'asc' } });
+  }
+  async createHoliday(orgId: string, user: any, body: any) {
+    await this.access(orgId, user.id, true);
+    const name = String(body?.name || '').trim().slice(0, 120);
+    const date = new Date(body?.date);
+    if (name.length < 2) throw new BadRequestException('Holiday name is required');
+    if (Number.isNaN(date.getTime())) throw new BadRequestException('A valid holiday date is required');
+    const day = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
+    const region = body?.region ? String(body.region).trim().toUpperCase().slice(0, 2) : null;
+    if (await this.db.publicHoliday.findFirst({ where: { organizationId: orgId, date: day, name } })) throw new BadRequestException('This holiday already exists for that date');
+    const row = await this.db.publicHoliday.create({ data: { organizationId: orgId, name, date: day, region, createdById: user.id } });
+    await this.audit(orgId, user.id, 'capacity.holiday.created', 'public_holiday', row.id, { name, date: day.toISOString().slice(0, 10), region });
+    return row;
+  }
+  async removeHoliday(orgId: string, user: any, id: string) {
+    await this.access(orgId, user.id, true);
+    const row = await this.db.publicHoliday.findFirst({ where: { id, organizationId: orgId } });
+    if (!row) throw new NotFoundException('Holiday not found');
+    await this.db.publicHoliday.delete({ where: { id } });
+    await this.audit(orgId, user.id, 'capacity.holiday.deleted', 'public_holiday', id);
+    return { success: true };
+  }
+  async importHolidays(orgId: string, user: any, body: any) {
+    await this.access(orgId, user.id, true);
+    const region = String(body?.region || '').trim().toUpperCase();
+    const presets = HOLIDAY_PRESETS[region];
+    if (!presets) throw new BadRequestException('Supported regions: ' + Object.keys(HOLIDAY_PRESETS).join(', '));
+    const year = Number(body?.year);
+    if (!Number.isInteger(year) || year < 2000 || year > 2100) throw new BadRequestException('Choose a year between 2000 and 2100');
+    const rows = presets.map(p => ({ organizationId: orgId, name: p.name, date: new Date(Date.UTC(year, p.month - 1, p.day)), region, createdById: user.id }));
+    const result = await this.db.publicHoliday.createMany({ data: rows, skipDuplicates: true });
+    await this.audit(orgId, user.id, 'capacity.holidays.imported', 'public_holiday', undefined, { region, year, imported: result.count });
+    return { region, year, imported: result.count, note: 'Presets include fixed-date national holidays only. Add moving or religious dates manually.' };
+  }
+  async askWhatIf(orgId: string, user: any, body: any) {
+    await this.access(orgId, user.id);
+    const question = String(body?.question || '').trim().slice(0, 500);
+    if (!question) throw new BadRequestException('Ask a capacity what-if question');
+    const data = await this.overview(orgId, user, undefined, '6');
+    const active = data.members.filter((m: any) => m.isActive);
+    const q = question.toLowerCase();
+    const pctMatch = q.match(/(-?\d+(?:\.\d+)?)\s*%/);
+    const daysMatch = q.match(/(\d+)\s*(?:day|days)\b/);
+    let adjustment = 0;
+    if (pctMatch) {
+      const value = Math.abs(Number(pctMatch[1]));
+      if (/lose|loses|losing|cut|reduce|reduc|drop|down|shrink|less|short/.test(q)) adjustment = -value;
+      else if (/gain|gains|increase|more|add|grow|up|extra/.test(q)) adjustment = value;
+      else adjustment = pctMatch[1].startsWith('-') ? -value : value;
+    }
+    let extraPtoDays = 0;
+    if (daysMatch && /off|leave|pto|holiday|vacation|absent/.test(q)) extraPtoDays = Math.min(30, Number(daysMatch[1]));
+    let weekIndex = 0;
+    const weekMatch = q.match(/week\s*(\d+)/);
+    if (weekMatch) weekIndex = Math.max(0, Math.min(5, Number(weekMatch[1]) - 1));
+    else if (/next week/.test(q)) weekIndex = 1;
+    if (!adjustment && !extraPtoDays) throw new BadRequestException('Say how capacity changes. For example: "What if the team loses 20% capacity?"');
+    const memberMatches = active.filter((m: any) => q.includes(String(m.displayName || '').toLowerCase()));
+    const membershipIds = memberMatches.map((m: any) => m.membershipId);
+    const result = await this.whatIf(orgId, user, { membershipIds, capacityAdjustmentPercent: adjustment, additionalPtoDays: extraPtoDays, weekIndex, weeks: 6 });
+    const target = memberMatches.length ? memberMatches.map((m: any) => m.displayName).join(', ') : 'the whole team';
+    const parts: string[] = [];
+    if (adjustment) parts.push(`${adjustment > 0 ? '+' : ''}${adjustment}% capacity`);
+    if (extraPtoDays) parts.push(`+${extraPtoDays} day(s) off`);
+    if (weekIndex) parts.push(`week ${weekIndex + 1}`);
+    const week = result.scenario.weeks[result.scenario.weekIndex];
+    return {
+      question,
+      interpreted: { membershipIds, members: memberMatches.map((m: any) => m.displayName), capacityAdjustmentPercent: adjustment, additionalPtoDays: extraPtoDays, weekIndex },
+      explanation: `Simulated ${parts.join(', ')} for ${target}.`,
+      scenario: result.scenario,
+      assumptions: result.assumptions,
+      answer: `${target.charAt(0).toUpperCase() + target.slice(1)} in week of ${week.label}: utilisation moves from ${week.baselineUtilization}% to ${week.scenarioUtilization}%, with ${week.overallocatedMembers} member(s) over capacity.`
+    };
   }
   async whatIf(orgId: string, user: any, body: any) {
     await this.access(orgId, user.id);
@@ -366,7 +466,7 @@ export class TeamCapacityService {
     await this.access(orgId, user.id);
     const from = fromValue && !Number.isNaN(Date.parse(fromValue)) ? new Date(fromValue) : new Date(Date.now() - 14 * DAY);
     const to = toValue && !Number.isNaN(Date.parse(toValue)) ? new Date(toValue) : new Date(Date.now() + 60 * DAY);
-    const [sprints, members, ptoEntries, allocations] = await Promise.all([
+    const [sprints, members, ptoEntries, allocations, holidays] = await Promise.all([
       this.db.sprint.findMany({
         where: { organizationId: orgId, startDate: { lte: to }, endDate: { gte: from } },
         include: {
@@ -378,7 +478,8 @@ export class TeamCapacityService {
       }),
       this.db.membership.findMany({ where: { organizationId: orgId }, include: { user: { select: { displayName: true, email: true, isActive: true } }, capacityProfile: true } }),
       this.db.ptoEntry.findMany({ where: { organizationId: orgId, startDate: { lte: to }, endDate: { gte: from } } }),
-      this.db.capacityAllocation.findMany({ where: { organizationId: orgId, startDate: { lte: to }, endDate: { gte: from } } })
+      this.db.capacityAllocation.findMany({ where: { organizationId: orgId, startDate: { lte: to }, endDate: { gte: from } } }),
+      this.db.publicHoliday.findMany({ where: { organizationId: orgId, date: { gte: from, lte: to } } })
     ]);
     const memberById = new Map(members.map(member => [member.id, member]));
     const rows = sprints.map(sprint => {
@@ -395,7 +496,7 @@ export class TeamCapacityService {
           const member = memberById.get(id)!;
           const weeklyCapacity = member.capacityProfile?.weeklyCapacityHours ?? 40;
           const dailyHours = weeklyCapacity / 5;
-          const ptoDays = this.timeOffWorkdays(ptoEntries.filter(entry => entry.membershipId === id), sprint.startDate, sprint.endDate);
+          const ptoDays = this.unavailableWorkdays([...ptoEntries.filter(entry => entry.membershipId === id), ...holidays.map(h => ({ startDate: h.date, endDate: h.date }))], sprint.startDate, sprint.endDate).size;
           const capacityHours = Math.max(0, Math.round(dailyHours * (totalDays - ptoDays) * 10) / 10);
           const allocatedHours = Math.round(allocations
             .filter(allocation => allocation.membershipId === id && allocation.projectId === sprint.projectId)

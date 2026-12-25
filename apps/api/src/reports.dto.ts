@@ -5,6 +5,7 @@ const FREQUENCIES = ['DAILY', 'WEEKLY', 'MONTHLY'];
 
 export class CreateReportSnapshotDto {
   @IsOptional() @IsIn(REPORT_TYPES) reportType?: string;
+  @IsOptional() @IsBoolean() force?: boolean;
 }
 
 export class CreateReportViewDto {

@@ -100,6 +100,7 @@ export class ReportsService implements OnModuleInit, OnModuleDestroy {
       })),
       escalations: health.escalations.slice(0, 10),
       connections: health.connections,
+      dataFreshness: health.dataFreshness,
       risks: this.buildRisks(health, capacity).slice(0, 15)
     };
   }
@@ -223,7 +224,11 @@ export class ReportsService implements OnModuleInit, OnModuleDestroy {
     ];
   }
 
-  async createSnapshot(orgId: string, user: any, typeValue?: string) {
+  private assertFresh(exec: any, force = false) {
+    const f = exec?.dataFreshness;
+    if (!force && f?.staleCount) throw new BadRequestException(`Report blocked: ${f.staleCount} data source(s) are stale (older than ${f.thresholdHours}h): ${f.staleSources.join(', ')}. Sync the sources or pass force to include stale data.`);
+  }
+  async createSnapshot(orgId: string, user: any, typeValue?: string, force = false) {
     await this.access(orgId, user.id);
     const type = this.snapshotType(typeValue);
     const [exec, org, creator] = await Promise.all([
@@ -231,6 +236,7 @@ export class ReportsService implements OnModuleInit, OnModuleDestroy {
       this.db.organization.findUnique({ where: { id: orgId }, select: { name: true } }),
       this.db.user.findUnique({ where: { id: user.id }, select: { displayName: true } })
     ]);
+    this.assertFresh(exec, force);
     const labels: Record<string, string> = { PORTFOLIO: 'Portfolio report', DELIVERY_HEALTH: 'Delivery health report', TEAM_CAPACITY: 'Team capacity report', RISKS: 'Risk report' };
     const generatedAt = new Date();
     const pdf = renderReportPdf({
@@ -239,7 +245,8 @@ export class ReportsService implements OnModuleInit, OnModuleDestroy {
       meta: [
         `Generated ${generatedAt.toISOString().slice(0, 16).replace('T', ' ')} UTC`,
         `By ${creator?.displayName || 'Workspace member'}`,
-        `${exec.portfolio.projectCount} projects tracked`
+        `${exec.portfolio.projectCount} projects tracked`,
+        exec.dataFreshness?.staleCount ? `Stale sources (${exec.dataFreshness.thresholdHours}h): ${exec.dataFreshness.staleSources.join(', ')}` : `Data fresh within ${exec.dataFreshness?.thresholdHours ?? 24}h`
       ],
       blocks: this.snapshotBlocks(type, exec),
       footer: 'NabdOps delivery intelligence. Every chart comes from the same live data as the app.'
@@ -328,6 +335,7 @@ export class ReportsService implements OnModuleInit, OnModuleDestroy {
         this.buildExport(schedule.organizationId, exportType, actorId),
         this.executive(schedule.organizationId, { id: actorId })
       ]);
+      this.assertFresh(exec);
       const rowCount = Math.max(0, file.content.split('\r\n').length - 1);
       const text = [
         schedule.name,

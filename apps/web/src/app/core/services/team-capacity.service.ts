@@ -38,6 +38,21 @@ export class TeamCapacityService {
   whatIf(orgId: string, payload: any) {
     return this.http.post<any>(`/api/organizations/${orgId}/capacity/what-if`, payload);
   }
+  askWhatIf(orgId: string, question: string) {
+    return this.http.post<any>(`/api/organizations/${orgId}/capacity/what-if/ask`, { question });
+  }
+  holidays(orgId: string) {
+    return this.http.get<any[]>(`/api/organizations/${orgId}/capacity/holidays`);
+  }
+  createHoliday(orgId: string, payload: any) {
+    return this.http.post<any>(`/api/organizations/${orgId}/capacity/holidays`, payload);
+  }
+  removeHoliday(orgId: string, id: string) {
+    return this.http.delete<any>(`/api/organizations/${orgId}/capacity/holidays/${id}`);
+  }
+  importHolidays(orgId: string, payload: any) {
+    return this.http.post<any>(`/api/organizations/${orgId}/capacity/holidays/import`, payload);
+  }
   balancing(orgId: string) {
     return this.http.get<any>(`/api/organizations/${orgId}/capacity/balancing`);
   }

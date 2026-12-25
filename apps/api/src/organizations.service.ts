@@ -43,12 +43,13 @@ export class OrganizationsService {
     return Buffer.concat([d.update(Buffer.from(data, 'hex')), d.final()]).toString('utf8');
   }
   private safeSso(org: any) {
-    return { enabled: org.ssoEnabled, provider: org.ssoProvider || 'OIDC', issuerUrl: org.ssoIssuerUrl || '', clientId: org.ssoClientId || '', clientSecretHint: org.ssoClientSecretHint || '', configured: !!(org.ssoIssuerUrl && org.ssoClientId && org.ssoClientSecretEncrypted), allowedEmailDomains: org.allowedEmailDomains || [] };
+    const provider = org.ssoProvider || 'OIDC';
+    return { enabled: org.ssoEnabled, provider, issuerUrl: org.ssoIssuerUrl || '', clientId: org.ssoClientId || '', clientSecretHint: org.ssoClientSecretHint || '', samlEntryPoint: org.samlEntryPoint || '', samlIssuer: org.samlIssuer || '', samlCertificate: org.samlCertificate || '', configured: provider === 'SAML' ? !!(org.samlEntryPoint && org.samlIssuer && org.samlCertificate) : !!(org.ssoIssuerUrl && org.ssoClientId && org.ssoClientSecretEncrypted), allowedEmailDomains: org.allowedEmailDomains || [] };
   }
   async create(actor: Actor, dto: CreateOrganizationDto) {
     const allowedEmailDomains = this.validateDomains(dto.allowedEmailDomains);
     return this.db.organization.create({data:{
-      name:dto.name.trim(),slug:this.slug(dto.name),description:dto.description,website:dto.website,industry:dto.industry,size:dto.size,timezone:dto.timezone||'Asia/Riyadh',allowedEmailDomains,
+      name:dto.name.trim(),slug:this.slug(dto.name),description:dto.description,website:dto.website,industry:dto.industry,size:dto.size,timezone:dto.timezone||'Asia/Riyadh',allowedEmailDomains,staleDataHours:dto.staleDataHours??24,
       memberships:{create:{userId:actor.id,role:'OWNER'}},
       auditEvents:{create:{actorId:actor.id,action:'organization.created',resource:'organization'}}
     }});
@@ -56,7 +57,7 @@ export class OrganizationsService {
   async update(actor: Actor, id: string, dto: CreateOrganizationDto) {
     await this.access(id,actor.id,['OWNER','ADMIN']);
     const allowedEmailDomains = dto.allowedEmailDomains === undefined ? undefined : this.validateDomains(dto.allowedEmailDomains);
-    const result=await this.db.organization.update({where:{id},data:{name:dto.name.trim(),description:dto.description,website:dto.website,industry:dto.industry,size:dto.size,timezone:dto.timezone,allowedEmailDomains}});
+    const result=await this.db.organization.update({where:{id},data:{name:dto.name.trim(),description:dto.description,website:dto.website,industry:dto.industry,size:dto.size,timezone:dto.timezone,allowedEmailDomains,staleDataHours:dto.staleDataHours}});
     await this.audit(id,actor.id,'organization.updated','organization',id);
     return result;
   }
@@ -135,6 +136,19 @@ export class OrganizationsService {
     await this.access(id, actor.id, ['OWNER', 'ADMIN']);
     const org = await this.db.organization.findUnique({ where: { id } });
     if (!org) throw new NotFoundException('Workspace not found');
+    const provider = dto.provider || org.ssoProvider || 'OIDC';
+    if (provider === 'SAML') {
+      const entryPoint = dto.samlEntryPoint === undefined ? org.samlEntryPoint : dto.samlEntryPoint.trim();
+      const samlIssuer = dto.samlIssuer === undefined ? org.samlIssuer : dto.samlIssuer.trim();
+      const samlCertificate = dto.samlCertificate === undefined ? org.samlCertificate : this.normalizeCertificate(dto.samlCertificate);
+      const enabled = dto.enabled ?? org.ssoEnabled;
+      if (entryPoint) { let u: URL; try { u = new URL(entryPoint); } catch { throw new BadRequestException('Enter a valid SAML sign-in URL'); } if (u.protocol !== 'https:') throw new BadRequestException('The SAML sign-in URL must use HTTPS'); }
+      if (samlCertificate && !/^[A-Za-z0-9+/=\s-]+$/.test(samlCertificate.replace(/-----[A-Z ]+-----/g, ''))) throw new BadRequestException('Enter a valid X.509 certificate');
+      if (enabled && (!entryPoint || !samlIssuer || !samlCertificate)) throw new BadRequestException('SAML sign-in URL, IdP issuer and X.509 certificate are required to enable SAML SSO');
+      const result = await this.db.organization.update({ where: { id }, data: { ssoProvider: 'SAML', samlEntryPoint: entryPoint || null, samlIssuer: samlIssuer || null, samlCertificate: samlCertificate || null, ssoEnabled: enabled } });
+      await this.audit(id, actor.id, 'organization.sso_updated', 'organization', id, { enabled, provider: 'SAML', entryPoint, issuer: samlIssuer });
+      return this.safeSso(result);
+    }
     const issuerUrl = dto.issuerUrl === undefined ? org.ssoIssuerUrl : this.validIssuer(dto.issuerUrl);
     const clientId = dto.clientId === undefined ? org.ssoClientId : dto.clientId.trim();
     const encrypted = dto.clientSecret ? this.encryptSso(dto.clientSecret.trim()) : org.ssoClientSecretEncrypted;
@@ -150,6 +164,12 @@ export class OrganizationsService {
     const result = await this.db.organization.update({ where: { id }, data: { ssoEnabled: false } });
     await this.audit(id, actor.id, 'organization.sso_disabled', 'organization', id);
     return this.safeSso(result);
+  }
+  private normalizeCertificate(value: string) {
+    const raw = (value || '').replace(/-----[A-Z ]+-----/g, '').replace(/\s+/g, '');
+    if (!raw) return '';
+    const lines = raw.match(/.{1,64}/g) || [];
+    return ['-----BEGIN CERTIFICATE-----', ...lines, '-----END CERTIFICATE-----'].join('\n');
   }
   private validIssuer(value: string) {
     let url: URL;

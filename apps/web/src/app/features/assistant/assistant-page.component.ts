@@ -70,6 +70,13 @@ export class AssistantPageComponent implements OnInit {
       error: e => this.error.set(e.error?.message || 'Could not reject action')
     });
   }
+  undo(action: any) {
+    const org = this.orgs.active(); if (!org) return;
+    this.api.undo(org.id, action.id).subscribe({
+      next: () => { this.notice.set('Action undone.'); this.refreshActions(org.id); },
+      error: e => this.error.set(e.error?.message || 'Could not undo action')
+    });
+  }
   refreshActions(orgId: string) {
     this.api.actions(orgId).subscribe(rows => {
       this.actions.set(rows);

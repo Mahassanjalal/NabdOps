@@ -96,6 +96,7 @@
             <button (click)="approve(a)" class="rounded-lg bg-[color:var(--color-primary)] px-3 py-1.5 text-xs font-semibold text-white">{{ i18n.t('assistant.approve') }}</button>
             <button (click)="reject(a)" class="rounded-lg border px-3 py-1.5 text-xs font-semibold">{{ i18n.t('assistant.reject') }}</button>
           </div>
+          <div *ngIf="a.status === 'EXECUTED' && meta()?.canApproveActions" class="mt-2"><button (click)="undo(a)" class="rounded-lg border px-3 py-1.5 text-xs font-semibold">Undo</button></div>
         </article>
         <p *ngIf="!actions().length" class="p-4 text-center text-sm text-[color:var(--color-muted-foreground)]">{{ i18n.t('assistant.noActions') }}</p>
       </div>

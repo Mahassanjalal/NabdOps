@@ -15,4 +15,6 @@ export class AssistantController {
   @Get('actions') actions(@Param('orgId') orgId: string, @Req() req: any) { return this.service.actions(orgId, req.user); }
   @Post('actions/:id/approve') approve(@Param('orgId') orgId: string, @Param('id') id: string, @Req() req: any) { return this.service.approve(orgId, req.user, id); }
   @Post('actions/:id/reject') reject(@Param('orgId') orgId: string, @Param('id') id: string, @Req() req: any) { return this.service.reject(orgId, req.user, id); }
+  @Post('actions/:id/undo') undo(@Param('orgId') orgId: string, @Param('id') id: string, @Req() req: any) { return this.service.undo(orgId, req.user, id); }
+  @Post('evaluate') evaluate(@Param('orgId') orgId: string, @Req() req: any) { return this.service.evaluate(orgId, req.user); }
 }

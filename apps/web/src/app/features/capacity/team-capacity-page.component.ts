@@ -13,6 +13,12 @@ export class TeamCapacityPageComponent implements OnInit {
   pto: any = { membershipId: '', startDate: '', endDate: '', type: 'PTO', notes: '' };
   whatIfOpen = signal(false); whatIfLoading = signal(false); whatIfResult = signal<any>(null);
   balancing = signal<any>(null);
+  holidays = signal<any[]>([]);
+  holidayForm: any = { name: '', date: '', region: '' };
+  holidayImport: any = { region: 'SA', year: new Date().getUTCFullYear() };
+  whatIfQuestion = '';
+  whatIfAnswer = signal('');
+  whatIfAskLoading = signal(false);
   sprintData = signal<any>(null); sprintOpen = signal(false); editingSprint = signal<string | null>(null);
   sprint: any = { name: '', projectId: '', startDate: '', endDate: '', status: 'PLANNED', goal: '' };
   commitmentDraft: Record<string, number> = {};
@@ -24,7 +30,7 @@ export class TeamCapacityPageComponent implements OnInit {
   profile: any = { weeklyCapacityHours: 40, title: '', skills: '' };
   private sync = effect(() => { const org = this.orgs.active(); if (org) this.load(org.id); });
   ngOnInit() { if (!this.orgs.active()) this.orgs.load(); }
-  load(orgId: string) { this.loading.set(true); this.error.set(''); this.api.overview(orgId, '', this.weeks).subscribe({ next: value => { this.data.set(value); this.loading.set(false); }, error: e => { this.error.set(e.error?.message || 'Unable to load team capacity'); this.loading.set(false); } }); this.api.listPto(orgId).subscribe({ next: v => this.ptoEntries.set(v || []), error: () => {} }); this.api.balancing(orgId).subscribe({ next: v => this.balancing.set(v), error: () => this.balancing.set(null) }); this.loadSprints(orgId); this.loadRequests(orgId); }
+  load(orgId: string) { this.loading.set(true); this.error.set(''); this.api.overview(orgId, '', this.weeks).subscribe({ next: value => { this.data.set(value); this.loading.set(false); }, error: e => { this.error.set(e.error?.message || 'Unable to load team capacity'); this.loading.set(false); } }); this.api.listPto(orgId).subscribe({ next: v => this.ptoEntries.set(v || []), error: () => {} }); this.api.holidays(orgId).subscribe({ next: v => this.holidays.set(v || []), error: () => {} }); this.api.balancing(orgId).subscribe({ next: v => this.balancing.set(v), error: () => this.balancing.set(null) }); this.loadSprints(orgId); this.loadRequests(orgId); }
   loadSprints(orgId: string) { this.api.sprints(orgId).subscribe({ next: v => this.sprintData.set(v), error: () => this.sprintData.set(null) }); }
   loadRequests(orgId: string) { this.api.allocationRequests(orgId).subscribe({ next: v => this.requests.set(v || []), error: () => this.requests.set([]) }); }
   get canManage() { return ['OWNER', 'ADMIN', 'MANAGER'].includes(this.orgs.active()?.role || ''); }
@@ -67,6 +73,10 @@ export class TeamCapacityPageComponent implements OnInit {
   editPto(row: any) { this.editingPto.set(row.id); this.pto = { membershipId: row.membershipId, startDate: new Date(row.startDate).toISOString().slice(0, 10), endDate: new Date(row.endDate).toISOString().slice(0, 10), type: row.type || 'PTO', notes: row.notes || '' }; this.ptoOpen.set(true); }
   savePto() { const org = this.orgs.active(); if (!org) return; this.saving.set(true); const id = this.editingPto(); const req = id ? this.api.updatePto(org.id, id, this.pto) : this.api.createPto(org.id, this.pto); req.subscribe({ next: () => { this.saving.set(false); this.ptoOpen.set(false); this.editingPto.set(null); this.notice.set(id ? 'Time off updated.' : 'Time off added.'); this.load(org.id); }, error: e => { this.saving.set(false); this.error.set(e.error?.message || 'Could not save time off'); } }); }
   removePto(row: any) { const org = this.orgs.active(); if (org && confirm('Remove this time-off entry?')) this.api.removePto(org.id, row.id).subscribe({ next: () => { this.notice.set('Time off removed.'); this.load(org.id); }, error: e => this.error.set(e.error?.message || 'Could not remove time off') }); }
+  addHoliday() { const org = this.orgs.active(); if (!org) return; if (!this.holidayForm.name.trim() || !this.holidayForm.date) { this.error.set('Add a holiday name and date.'); return; } this.api.createHoliday(org.id, this.holidayForm).subscribe({ next: () => { this.notice.set('Public holiday added.'); this.holidayForm = { name: '', date: '', region: '' }; this.load(org.id); }, error: e => this.error.set(e.error?.message || 'Could not add holiday') }); }
+  removeHoliday(row: any) { const org = this.orgs.active(); if (org && confirm('Remove this public holiday?')) this.api.removeHoliday(org.id, row.id).subscribe({ next: () => { this.notice.set('Public holiday removed.'); this.load(org.id); }, error: e => this.error.set(e.error?.message || 'Could not remove holiday') }); }
+  importHolidays() { const org = this.orgs.active(); if (!org) return; this.api.importHolidays(org.id, this.holidayImport).subscribe({ next: r => { this.notice.set(`${r.imported} holiday(s) imported for ${r.region} ${r.year}. ${r.note || ''}`); this.load(org.id); }, error: e => this.error.set(e.error?.message || 'Could not import holidays') }); }
+  askWhatIf() { const org = this.orgs.active(); if (!org) return; if (!this.whatIfQuestion.trim()) { this.error.set('Type a what-if question first.'); return; } this.whatIfAskLoading.set(true); this.error.set(''); this.api.askWhatIf(org.id, this.whatIfQuestion).subscribe({ next: r => { this.whatIfResult.set({ scenario: r.scenario, assumptions: r.assumptions }); this.whatIfAnswer.set(`${r.explanation} ${r.answer}`); this.whatIfAskLoading.set(false); }, error: e => { this.whatIfAskLoading.set(false); this.error.set(e.error?.message || 'Could not understand the what-if question'); } }); }
   today() { return new Date().toISOString().slice(0, 10); }
   plusDays(days: number) { const d = new Date(); d.setDate(d.getDate() + days); return d.toISOString().slice(0, 10); }
   sprintTone(value: number) { return value > 100 ? 'text-rose-600' : value >= 90 ? 'text-amber-600' : 'text-emerald-600'; }
