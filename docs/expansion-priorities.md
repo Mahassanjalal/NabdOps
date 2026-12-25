@@ -59,7 +59,7 @@
 ### 9. SAML 2.0 SSO
 - Workspace SSO settings now support `OIDC` or `SAML`.
 - SAML fields: IdP sign-in URL, IdP issuer/entity ID and IdP X.509 signing certificate.
-- Routes: `GET auth/sso/:slug/start` (returns redirect URL), `GET auth/saml/:slug/metadata` (SP metadata), `POST auth/saml/:slug/acs` (HTTP-POST assertion consumer). Signed responses only; digest and RSA signature are verified, along with issuer, audience and time window.
+- Routes: `GET auth/sso/:slug/start` (returns redirect URL), `GET auth/saml/:slug/metadata` (SP metadata), `POST auth/saml/:slug/acs` (HTTP-POST assertion consumer). Only a signed assertion can supply the user identity. The response must contain exactly one assertion, signed with an enveloped XML signature that references that assertion ID. Digest, RSA signature, issuer, audience, time window and transforms are verified. Each assertion ID is stored in `SamlUsedAssertion` until its expiry, and a replayed assertion is rejected.
 - UI: protocol selector and SAML fields in the organization SSO form.
 
 ## Low priority
@@ -94,7 +94,7 @@ Live checks against a local PostgreSQL database with seeded demo data:
 - Capacity: holiday reduces a 40h week to 32h (1 workday at 8h); 20h-week member would lose 4h; imports and deletes work; both natural-language what-if questions returned correct scenarios.
 - Integrations: auto-create created one project from an unmatched key (then removed); interval and field mapping update validated; OAuth start returns a clear "not configured" error without credentials; GitHub and Linear connections save with fixed API base URLs and report auth errors on test (removed after test).
 - Assistant: evaluation 8/8 with 100% citation rate; status action proposed, approved (project changed), undone (restored), second undo refused.
-- SAML: self-signed response accepted through metadata → start → ACS → exchange; tampered response rejected; test user removed and SSO reset after the check.
+- SAML: self-signed response accepted through metadata → start → ACS → exchange; replay of the same assertion rejected; tampered response, unsigned assertion with a signed decoy element, and assertion signed by a different key rejected; test user and used assertion rows removed and SSO reset after the check.
 - Builds: `nest build` and `ng build` pass.
 
 ## Known limits

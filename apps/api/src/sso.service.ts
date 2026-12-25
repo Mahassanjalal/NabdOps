@@ -84,6 +84,15 @@ export class SsoService {
     } catch (e: any) {
       throw new UnauthorizedException(String(e?.message || 'SAML response is invalid'));
     }
+    // Each assertion ID is accepted once, until its own expiry. A replay is rejected.
+    const now = new Date();
+    await this.db.samlUsedAssertion.deleteMany({ where: { organizationId: org.id, expiresAt: { lt: now } } });
+    try {
+      await this.db.samlUsedAssertion.create({ data: { organizationId: org.id, assertionId: identity.assertionId, expiresAt: identity.expiresAt } });
+    } catch (e: any) {
+      if (e?.code === 'P2002') throw new UnauthorizedException('SAML assertion has already been used');
+      throw e;
+    }
     const email = String(identity.email).trim().toLowerCase();
     const allowed = org.allowedEmailDomains || [];
     if (allowed.length && !allowed.includes(email.split('@')[1] || '')) throw new UnauthorizedException('This email domain is not allowed for this workspace');

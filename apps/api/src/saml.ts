@@ -109,64 +109,98 @@ function certToPem(value: string) {
   return ['-----BEGIN CERTIFICATE-----', ...(clean.match(/.{1,64}/g) || []), '-----END CERTIFICATE-----'].join('\n');
 }
 
-export type SamlIdentity = { email: string; displayName?: string; issuer?: string; nameId?: string };
+export type SamlIdentity = { email: string; displayName?: string; issuer?: string; nameId?: string; assertionId: string; expiresAt: Date };
+
+const ASSERTION_NS = 'urn:oasis:names:tc:SAML:2.0:assertion';
+const PROTOCOL_NS = 'urn:oasis:names:tc:SAML:2.0:protocol';
+const EXC_C14N_ALG = 'http://www.w3.org/2001/10/xml-exc-c14n#';
+const ENVELOPED_ALG = 'http://www.w3.org/2000/09/xmldsig#enveloped-signature';
+const DIGEST_ALGS: Record<string, string> = {
+  'http://www.w3.org/2001/04/xmlenc#sha256': 'sha256',
+  'http://www.w3.org/2001/04/xmldsig-more#sha384': 'sha384',
+  'http://www.w3.org/2001/04/xmlenc#sha512': 'sha512',
+};
+const SIGNATURE_ALGS: Record<string, string> = {
+  'http://www.w3.org/2001/04/xmldsig-more#rsa-sha256': 'RSA-SHA256',
+  'http://www.w3.org/2001/04/xmldsig-more#rsa-sha384': 'RSA-SHA384',
+  'http://www.w3.org/2001/04/xmldsig-more#rsa-sha512': 'RSA-SHA512',
+};
+
+function directChild(node: Node, local: string, ns?: string) {
+  return (node.children || []).find(c => c.type === 'element' && c.local === local && (ns === undefined || c.ns === ns));
+}
+function directChildren(node: Node, local: string, ns?: string) {
+  return (node.children || []).filter(c => c.type === 'element' && c.local === local && (ns === undefined || c.ns === ns));
+}
+function attrValue(node: Node, name: string) { return node.attrs.find(a => a.name === name)?.value; }
+
+function verifyAssertionSignature(root: Node, assertion: Node, assertionId: string, certKey: ReturnType<typeof createPublicKey>) {
+  const signatures = directChildren(assertion, 'Signature', DS_NS);
+  if (signatures.length !== 1) throw new Error('SAML assertion is not signed');
+  const sig = signatures[0];
+  const signedInfo = directChild(sig, 'SignedInfo', DS_NS);
+  const signatureValue = directChild(sig, 'SignatureValue', DS_NS);
+  if (!signedInfo || !signatureValue) throw new Error('SAML assertion signature is incomplete');
+  const c14nAlg = attrValue(directChild(signedInfo, 'CanonicalizationMethod', DS_NS) || signedInfo, 'Algorithm');
+  if (c14nAlg !== EXC_C14N_ALG) throw new Error('SAML assertion signature uses an unsupported canonicalization method');
+  const signatureAlgUri = attrValue(directChild(signedInfo, 'SignatureMethod', DS_NS) || signedInfo, 'Algorithm') || '';
+  const signatureAlgorithm = SIGNATURE_ALGS[signatureAlgUri];
+  if (!signatureAlgorithm) throw new Error('SAML assertion signature uses an unsupported algorithm');
+  const references = directChildren(signedInfo, 'Reference', DS_NS);
+  if (references.length !== 1) throw new Error('SAML assertion signature must cover exactly the assertion');
+  const reference = references[0];
+  if (attrValue(reference, 'URI') !== '#' + assertionId) throw new Error('SAML assertion signature does not reference the assertion');
+  const transforms = directChild(reference, 'Transforms', DS_NS);
+  const transformAlgs = transforms ? directChildren(transforms, 'Transform', DS_NS).map(t => attrValue(t, 'Algorithm') || '') : [];
+  if (!transformAlgs.includes(ENVELOPED_ALG) || transformAlgs.some(a => a !== ENVELOPED_ALG && a !== EXC_C14N_ALG)) throw new Error('SAML assertion signature uses unsupported transforms');
+  const digestAlgUri = attrValue(directChild(reference, 'DigestMethod', DS_NS) || reference, 'Algorithm') || '';
+  const hashAlgo = DIGEST_ALGS[digestAlgUri];
+  if (!hashAlgo) throw new Error('SAML assertion digest uses an unsupported algorithm');
+  const digestValue = textContent(directChild(reference, 'DigestValue', DS_NS) || ({ type: 'text', value: '', attrs: [], children: [], nsMap: {} } as Node)).replace(/\s+/g, '');
+  const matches = findAll(root, n => n.type === 'element' && attrValue(n, 'ID') === assertionId);
+  if (matches.length !== 1 || matches[0] !== assertion) throw new Error('SAML assertion ID is not unique');
+  const digest = createHash(hashAlgo).update(exclusiveC14n(assertion, { skipSignature: true }), 'utf8').digest('base64');
+  if (digest !== digestValue) throw new Error('SAML assertion digest is invalid');
+  const canonicalSignedInfo = exclusiveC14n(signedInfo);
+  const signature = Buffer.from(textContent(signatureValue).replace(/\s+/g, ''), 'base64');
+  if (!signature.length || !cryptoVerify(signatureAlgorithm, Buffer.from(canonicalSignedInfo, 'utf8'), certKey, signature)) throw new Error('SAML assertion signature is invalid');
+}
 
 export function verifySamlResponse(xml: string, opts: { certificate: string; issuer?: string; audience?: string; now?: Date }): SamlIdentity {
   const root = parseXml(xml);
-  if (root.local !== 'Response') throw new Error('SAML response is not a Response element');
-  const assertionNs = 'urn:oasis:names:tc:SAML:2.0:assertion';
-  const assertion = findFirst(root, n => n.local === 'Assertion' && n.ns === assertionNs);
-  if (!assertion) throw new Error('SAML response has no assertion');
-  const signatures = findAll(root, isDsSignature);
-  if (!signatures.length) throw new Error('SAML response is not signed');
+  if (root.local !== 'Response' || root.ns !== PROTOCOL_NS) throw new Error('SAML response is not a Response element');
+  const assertions = findAll(root, n => n.local === 'Assertion' && n.ns === ASSERTION_NS);
+  if (assertions.length !== 1) throw new Error('SAML response must contain exactly one assertion');
+  const assertion = assertions[0];
+  if (assertion.parent !== root) throw new Error('SAML assertion must be a direct child of the response');
+  const assertionId = attrValue(assertion, 'ID') || '';
+  if (!assertionId) throw new Error('SAML assertion has no ID');
   const pem = certToPem(opts.certificate);
   let certKey: ReturnType<typeof createPublicKey>;
-  try { const cert = new X509Certificate(pem); const now = opts.now || new Date(); if (now < new Date(cert.validFrom) || now > new Date(cert.validTo)) { /* key may still be rotated; checked by signature below */ } certKey = cert.publicKey; } catch { throw new Error('SAML certificate is not a valid X.509 certificate'); }
-  let signedOk = false;
-  for (const sig of signatures) {
-    const parent = sig.parent;
-    if (!parent || parent.type !== 'element') continue;
-    const signedInfo = sig.children.find(c => c.local === 'SignedInfo');
-    const signatureValue = sig.children.find(c => c.local === 'SignatureValue');
-    if (!signedInfo || !signatureValue) continue;
-    const reference = signedInfo.children.find(c => c.local === 'Reference');
-    if (!reference) continue;
-    const uri = reference.attrs.find(a => a.name === 'URI')?.value || '';
-    const digestValue = textContent(reference.children.find(c => c.local === 'DigestValue') || ({ type: 'text', value: '', attrs: [], children: [], nsMap: {} } as Node)).trim();
-    const digestAlgorithm = reference.children.find(c => c.local === 'DigestMethod')?.attrs.find(a => a.name === 'Algorithm')?.value || '';
-    const signatureAlgorithm = signedInfo.children.find(c => c.local === 'SignatureMethod')?.attrs.find(a => a.name === 'Algorithm')?.value || '';
-    let target: Node | undefined = root;
-    if (uri && uri.startsWith('#')) target = findFirst(root, n => !!n.attrs.find(a => (a.name === 'ID' || a.name === 'Id' || a.name === 'id') && a.value === uri.slice(1)));
-    if (!target) continue;
-    const canonicalTarget = exclusiveC14n(target, { skipSignature: true });
-    const hashAlgo = digestAlgorithm.includes('sha512') ? 'sha512' : digestAlgorithm.includes('sha1') ? 'sha1' : 'sha256';
-    const digest = createHash(hashAlgo).update(canonicalTarget, 'utf8').digest('base64');
-    if (digest !== digestValue) continue;
-    const canonicalSignedInfo = exclusiveC14n(signedInfo);
-    const algorithm = signatureAlgorithm.includes('sha512') ? 'RSA-SHA512' : signatureAlgorithm.includes('sha1') ? 'RSA-SHA1' : 'RSA-SHA256';
-    if (!cryptoVerify(algorithm, Buffer.from(canonicalSignedInfo, 'utf8'), certKey, Buffer.from(textContent(signatureValue).replace(/\s+/g, ''), 'base64'))) continue;
-    signedOk = true;
-    break;
-  }
-  if (!signedOk) throw new Error('SAML response signature is invalid');
+  try { certKey = new X509Certificate(pem).publicKey; } catch { throw new Error('SAML certificate is not a valid X.509 certificate'); }
+  verifyAssertionSignature(root, assertion, assertionId, certKey);
   const now = opts.now || new Date();
-  const conditions = findFirst(assertion, n => n.local === 'Conditions');
-  if (conditions) {
-    const notBefore = conditions.attrs.find(a => a.name === 'NotBefore')?.value;
-    const notOnOrAfter = conditions.attrs.find(a => a.name === 'NotOnOrAfter')?.value;
-    if (notBefore && new Date(notBefore).getTime() - 60000 > now.getTime()) throw new Error('SAML assertion is not yet valid');
-    if (notOnOrAfter && new Date(notOnOrAfter).getTime() + 60000 < now.getTime()) throw new Error('SAML assertion has expired');
-    const audiences = findAll(conditions, n => n.local === 'AudienceRestriction').flatMap(r => r.children.filter(c => c.local === 'Audience').map(c => textContent(c).trim()));
-    if (audiences.length && opts.audience && !audiences.includes(opts.audience)) throw new Error('SAML audience does not match this workspace');
-  }
-  const issuer = findFirst(assertion, n => n.local === 'Issuer') ? textContent(findFirst(assertion, n => n.local === 'Issuer')!).trim() : undefined;
+  const conditions = directChild(assertion, 'Conditions', ASSERTION_NS);
+  if (!conditions) throw new Error('SAML assertion has no Conditions');
+  const notBefore = attrValue(conditions, 'NotBefore');
+  const notOnOrAfter = attrValue(conditions, 'NotOnOrAfter');
+  if (!notOnOrAfter) throw new Error('SAML assertion has no expiry');
+  const expiresAt = new Date(notOnOrAfter);
+  if (Number.isNaN(expiresAt.getTime())) throw new Error('SAML assertion expiry is invalid');
+  if (notBefore && new Date(notBefore).getTime() - 60000 > now.getTime()) throw new Error('SAML assertion is not yet valid');
+  if (expiresAt.getTime() + 60000 < now.getTime()) throw new Error('SAML assertion has expired');
+  const audiences = directChildren(conditions, 'AudienceRestriction', ASSERTION_NS).flatMap(r => directChildren(r, 'Audience', ASSERTION_NS).map(c => textContent(c).trim()));
+  if (opts.audience && !audiences.includes(opts.audience)) throw new Error('SAML audience does not match this workspace');
+  const issuerNode = directChild(assertion, 'Issuer', ASSERTION_NS);
+  const issuer = issuerNode ? textContent(issuerNode).trim() : undefined;
+  if (!issuer) throw new Error('SAML assertion has no issuer');
   if (opts.issuer && issuer !== opts.issuer) throw new Error('SAML issuer mismatch');
-  const nameIdNode = findFirst(assertion, n => n.local === 'NameID');
+  const nameIdNode = directChild(assertion, 'Subject', ASSERTION_NS) ? directChild(directChild(assertion, 'Subject', ASSERTION_NS)!, 'NameID', ASSERTION_NS) : undefined;
   const nameId = nameIdNode ? textContent(nameIdNode).trim() : undefined;
   const attrValues: Record<string, string> = {};
-  for (const attr of findAll(assertion, n => n.local === 'Attribute')) {
-    const name = attr.attrs.find(a => a.name === 'Name')?.value || '';
-    const valueNode = findFirst(attr, n => n.local === 'AttributeValue');
+  for (const attr of findAll(assertion, n => n.local === 'Attribute' && n.ns === ASSERTION_NS)) {
+    const name = attrValue(attr, 'Name') || '';
+    const valueNode = directChild(attr, 'AttributeValue', ASSERTION_NS);
     const value = valueNode ? textContent(valueNode).trim() : '';
     if (name && value) attrValues[name] = value;
   }
@@ -180,7 +214,7 @@ export function verifySamlResponse(xml: string, opts: { certificate: string; iss
   const email = pick('email', 'emailaddress', 'mail') || (nameId && /@/.test(nameId) ? nameId : undefined);
   if (!email) throw new Error('SAML response did not include an email address');
   const displayName = pick('displayname', 'name') || email.split('@')[0];
-  return { email: email.toLowerCase(), displayName: displayName.slice(0, 80), issuer, nameId };
+  return { email: email.toLowerCase(), displayName: displayName.slice(0, 80), issuer, nameId, assertionId, expiresAt };
 }
 
 export function buildAuthnRequest(input: { id: string; destination: string; acsUrl: string; spEntityId: string; issuerName?: string }) {
