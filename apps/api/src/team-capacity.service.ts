@@ -211,9 +211,11 @@ export class TeamCapacityService {
   }
   async listHolidays(orgId: string, user: any, fromValue?: string, toValue?: string) {
     await this.access(orgId, user.id);
-    const from = fromValue && !Number.isNaN(Date.parse(fromValue)) ? new Date(fromValue) : new Date(Date.now() - 30 * DAY);
-    const to = toValue && !Number.isNaN(Date.parse(toValue)) ? new Date(toValue) : new Date(Date.now() + 365 * DAY);
-    return this.db.publicHoliday.findMany({ where: { organizationId: orgId, date: { gte: from, lte: to } }, orderBy: { date: 'asc' } });
+    const where: any = { organizationId: orgId };
+    const from = fromValue && !Number.isNaN(Date.parse(fromValue)) ? new Date(fromValue) : null;
+    const to = toValue && !Number.isNaN(Date.parse(toValue)) ? new Date(toValue) : null;
+    if (from || to) where.date = { ...(from ? { gte: from } : {}), ...(to ? { lte: to } : {}) };
+    return this.db.publicHoliday.findMany({ where, orderBy: { date: 'asc' } });
   }
   async createHoliday(orgId: string, user: any, body: any) {
     await this.access(orgId, user.id, true);
@@ -286,7 +288,7 @@ export class TeamCapacityService {
       explanation: `Simulated ${parts.join(', ')} for ${target}.`,
       scenario: result.scenario,
       assumptions: result.assumptions,
-      answer: `${target} in week of ${week.label}: utilisation moves from ${week.baselineUtilization}% to ${week.scenarioUtilization}%, with ${week.overallocatedMembers} member(s) over capacity.`
+      answer: `${target.charAt(0).toUpperCase() + target.slice(1)} in week of ${week.label}: utilisation moves from ${week.baselineUtilization}% to ${week.scenarioUtilization}%, with ${week.overallocatedMembers} member(s) over capacity.`
     };
   }
   async whatIf(orgId: string, user: any, body: any) {
