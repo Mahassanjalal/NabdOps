@@ -10,11 +10,12 @@
 - Workspace overview with portfolio health, delivery signals, activity, and attention items.
 - Organization-scoped project portfolio with CRUD, status and priority, ownership, target dates, milestones, and automatic progress roll-up.
 - Dedicated Projects, Delivery Health, Team Capacity, Integrations, Reports, Team & Access, and Organization screens.
-- Jira Cloud and Azure DevOps connections with encrypted credentials, provider verification, manual work-item sync, normalized records, and sync history.
-- Team capacity profiles, skills metadata, date-bounded project allocations, weekly utilisation forecasts, and over-allocation warnings.
-- Executive dashboard and reports with live portfolio, delivery and capacity rollups, saved views, report schedules, and CSV export.
-- Permission-aware AI assistant with cited workspace evidence, optional external model provider, and approval-gated escalation actions.
-- Arabic and English interface with RTL layout, invitation acceptance flow and email delivery, domain-restricted invitations, OIDC single sign-on, and audit JSON/CSV export with recent-events viewer.
+- Jira Cloud, Azure DevOps, GitHub Issues and Linear connections with encrypted credentials, provider verification, incremental sync with a configurable schedule, field mapping, Jira/Azure DevOps OAuth, normalized records, sync history, and project auto-creation from unmatched items.
+- Team capacity profiles, skills metadata, date-bounded project allocations, weekly utilisation forecasts, over-allocation warnings, PTO and public holiday calendars, sprint commitments, what-if scenarios, balancing suggestions, and allocation approvals.
+- Executive dashboard and reports with live portfolio, delivery and capacity rollups, saved views, report schedules, PDF snapshots and CSV export, evidence-linked status drafts, and stakeholder share links.
+- Delivery health with explainable risk drivers, confidence, trend, freshness thresholds, and a tunable anomaly feed with snoozes.
+- Permission-aware AI assistant with cited workspace evidence, optional external model provider, approval-gated actions with undo, conversation history, and an evaluation suite.
+- Arabic and English interface with RTL layout, invitation acceptance flow and email delivery, domain-restricted invitations, OIDC and SAML 2.0 single sign-on, and audit JSON/CSV export with recent-events viewer.
 - Scheduled report runs with history and optional email delivery, dependency cycle detection, and an API seed script for local demos.
 - Angular 20 + Tailwind CSS frontend; NestJS 11 + Prisma + PostgreSQL API.
 
@@ -84,4 +85,4 @@ The API is served under `/api`; health check: `/api/health`.
 
 ## Current implementation boundaries
 
-The organization and membership APIs enforce organization membership and role permissions. The team capacity dashboard uses live membership, profile, project, and allocation data. Delivery health, reports, and integration modules use live project, capacity, and provider data. See [the roadmap](docs/roadmap.md), [executive reports notes](docs/executive-reports-plan.md), [AI assistant notes](docs/ai-assistant-plan.md), [enterprise readiness notes](docs/enterprise-readiness-plan.md), [deployment profiles](docs/deployment-profiles.md), [completion pass notes](docs/completion-pass.md), and [organization RBAC notes](docs/organization-rbac.md).
+The organization and membership APIs enforce organization membership and role permissions. The team capacity dashboard uses live membership, profile, project, and allocation data. Delivery health, reports, and integration modules use live project, capacity, and provider data. See [the roadmap](docs/roadmap.md), [executive reports notes](docs/executive-reports-plan.md), [AI assistant notes](docs/ai-assistant-plan.md), [enterprise readiness notes](docs/enterprise-readiness-plan.md), [deployment profiles](docs/deployment-profiles.md), [completion pass notes](docs/completion-pass.md), [expansion priorities](docs/expansion-priorities.md), and [organization RBAC notes](docs/organization-rbac.md).
