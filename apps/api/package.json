@@ -9,7 +9,8 @@
     "prisma:generate": "prisma generate",
     "prisma:migrate": "prisma migrate dev",
     "prisma:migrate:deploy": "prisma migrate deploy",
-    "prisma:seed": "node --env-file=.env prisma/seed.mjs"
+    "prisma:seed": "node --env-file=.env prisma/seed.mjs",
+    "eval:assistant": "node --env-file=.env scripts/evaluate-assistant.mjs"
   },
   "dependencies": {
     "@nestjs/common": "^11.0.11",

@@ -12,4 +12,6 @@ export class AssistantService {
   actions(orgId: string) { return this.http.get<any[]>(`/api/organizations/${orgId}/assistant/actions`); }
   approve(orgId: string, id: string) { return this.http.post<any>(`/api/organizations/${orgId}/assistant/actions/${id}/approve`, {}); }
   reject(orgId: string, id: string) { return this.http.post<any>(`/api/organizations/${orgId}/assistant/actions/${id}/reject`, {}); }
+  undo(orgId: string, id: string) { return this.http.post<any>(`/api/organizations/${orgId}/assistant/actions/${id}/undo`, {}); }
+  evaluate(orgId: string) { return this.http.post<any>(`/api/organizations/${orgId}/assistant/evaluate`, {}); }
 }

@@ -40,7 +40,8 @@ export class AssistantService {
         'Which overdue work items need attention?',
         'Who is over capacity this week?',
         'Summarise open escalations.',
-        'Create an escalation for the most at-risk project.'
+        'Create an escalation for the most at-risk project.',
+        'Mark the most at-risk project as AT_RISK.'
       ]
     };
   }
@@ -223,6 +224,12 @@ export class AssistantService {
           evidenceIds: evidence.filter(e => e.kind === 'PROJECT' && e.projectId === project.id).map(e => e.id)
         };
       }
+    } else if (/\b(mark|set|update|change)\b/.test(q) && /status|at risk|blocked|on track|delayed/.test(q)) {
+      const projects = exec.projects || [];
+      const named = projects.find((p: any) => q.includes(String(p.name).toLowerCase()) || q.includes(String(p.key).toLowerCase()));
+      const project = named || [...projects].sort((a: any, b: any) => (a.healthScore ?? 101) - (b.healthScore ?? 101))[0];
+      const status = /blocked/.test(q) ? 'BLOCKED' : /at.?risk|delayed/.test(q) ? 'AT_RISK' : /complete|done/.test(q) ? 'COMPLETED' : /active|on track/.test(q) ? 'ACTIVE' : /plan/.test(q) ? 'PLANNING' : null;
+      if (project && status && project.status !== status) action = { actionType: 'UPDATE_PROJECT_STATUS', summary: `Set ${project.name} status from ${project.status} to ${status}`, payload: { projectId: project.id, status }, evidenceIds: citations.map(e => e.id) };
     }
     if (!action) return { proposedAction: null, note: 'No action was proposed for this question.' };
     const row = await this.db.assistantAction.create({
@@ -315,16 +322,26 @@ export class AssistantService {
     const payload: any = row.payload || {};
     try {
       let result: any;
+      let before: any = null;
       if (row.actionType === 'CREATE_ESCALATION') {
         result = await this.health.createEscalation(orgId, user, payload);
       } else if (row.actionType === 'UPDATE_ESCALATION') {
         if (!payload.escalationId) throw new BadRequestException('Escalation reference is missing');
+        const current = await this.db.portfolioEscalation.findFirst({ where: { id: payload.escalationId, organizationId: orgId } });
+        if (!current) throw new NotFoundException('Escalation not found');
+        before = { status: current.status, assignedTo: current.assignedTo };
         result = await this.health.updateEscalation(orgId, user, payload.escalationId, { status: payload.status || 'RESOLVED', assignedTo: payload.assignedTo });
+      } else if (row.actionType === 'UPDATE_PROJECT_STATUS') {
+        if (!payload.projectId || !['PLANNING', 'ACTIVE', 'AT_RISK', 'BLOCKED', 'COMPLETED', 'ARCHIVED'].includes(payload.status)) throw new BadRequestException('Project or status is missing');
+        const project = await this.db.project.findFirst({ where: { id: payload.projectId, organizationId: orgId } });
+        if (!project) throw new NotFoundException('Project not found');
+        before = { status: project.status };
+        result = await this.db.project.update({ where: { id: project.id }, data: { status: payload.status } });
       } else {
         throw new BadRequestException('Unsupported assistant action');
       }
       const at = new Date();
-      const updated = await this.db.assistantAction.update({ where: { id }, data: { status: 'EXECUTED', result: result as Prisma.InputJsonValue, decidedById: user.id, decidedAt: at, executedAt: at } });
+      const updated = await this.db.assistantAction.update({ where: { id }, data: { status: 'EXECUTED', result: { before, output: result } as Prisma.InputJsonValue, decidedById: user.id, decidedAt: at, executedAt: at } });
       await this.audit(orgId, user.id, 'assistant.action.approved', 'assistant_action', id, { actionType: row.actionType });
       return updated;
     } catch (error: any) {
@@ -343,5 +360,64 @@ export class AssistantService {
     const updated = await this.db.assistantAction.update({ where: { id }, data: { status: 'REJECTED', decidedById: user.id, decidedAt: new Date() } });
     await this.audit(orgId, user.id, 'assistant.action.rejected', 'assistant_action', id, { actionType: row.actionType });
     return updated;
+  }
+
+  async undo(orgId: string, user: any, id: string) {
+    await this.access(orgId, user.id, true);
+    const row = await this.db.assistantAction.findFirst({ where: { id, organizationId: orgId } });
+    if (!row) throw new NotFoundException('Assistant action not found');
+    if (row.status !== 'EXECUTED') throw new BadRequestException('Only executed actions can be undone');
+    const payload: any = row.payload || {};
+    const result: any = row.result || {};
+    const before: any = result.before || {};
+    if (row.actionType === 'CREATE_ESCALATION') {
+      const escalationId = result.output?.id || result.data?.id;
+      if (escalationId) await this.db.portfolioEscalation.updateMany({ where: { id: escalationId, organizationId: orgId, status: { not: 'RESOLVED' } }, data: { status: 'RESOLVED', resolvedAt: new Date() } });
+    } else if (row.actionType === 'UPDATE_ESCALATION') {
+      if (!payload.escalationId || !before.status) throw new BadRequestException('This action has no saved previous state');
+      await this.health.updateEscalation(orgId, user, payload.escalationId, { status: before.status, assignedTo: before.assignedTo ?? undefined });
+    } else if (row.actionType === 'UPDATE_PROJECT_STATUS') {
+      if (!payload.projectId || !before.status) throw new BadRequestException('This action has no saved previous state');
+      await this.db.project.update({ where: { id: payload.projectId }, data: { status: before.status } });
+    } else {
+      throw new BadRequestException('This action cannot be undone');
+    }
+    const updated = await this.db.assistantAction.update({ where: { id }, data: { status: 'UNDONE', result: { ...result, undoneAt: new Date().toISOString() } as Prisma.InputJsonValue } });
+    await this.audit(orgId, user.id, 'assistant.action.undone', 'assistant_action', id, { actionType: row.actionType });
+    return updated;
+  }
+
+  async evaluate(orgId: string, user: any) {
+    await this.access(orgId, user.id);
+    const exec = await this.reports.executive(orgId, { id: user.id });
+    const evidence = this.buildEvidence(exec);
+    const golden: { question: string; intent: string; kinds: string[] }[] = [
+      { question: 'Which projects are off track or at risk?', intent: 'risks', kinds: ['PROJECT', 'RISK'] },
+      { question: 'Show me the open blockers and how old they are.', intent: 'blockers', kinds: ['BLOCKER'] },
+      { question: 'Which overdue work items need attention?', intent: 'overdue', kinds: ['OVERDUE'] },
+      { question: 'Who is over capacity this week?', intent: 'capacity', kinds: ['MEMBER', 'CAPACITY_SUMMARY'] },
+      { question: 'Summarise open escalations.', intent: 'escalations', kinds: ['ESCALATION'] },
+      { question: 'What is the progress of the projects?', intent: 'portfolio', kinds: ['PROJECT', 'DELIVERY_SUMMARY'] },
+      { question: 'What is our team utilisation and who is available?', intent: 'capacity', kinds: ['MEMBER', 'CAPACITY_SUMMARY'] },
+      { question: 'Are there any delivery risks or health concerns?', intent: 'risks', kinds: ['RISK', 'PROJECT', 'DELIVERY_SUMMARY'] }
+    ];
+    const cases = golden.map(c => {
+      const grounded = this.groundedAnswer(c.question, evidence);
+      const known = new Set(evidence.map(e => e.id));
+      const cited = grounded.citations.map(e => e.id);
+      const unknown = cited.filter(id => !known.has(id));
+      const hasCitation = /\[E\d+\]/.test(grounded.answer) && grounded.citations.length > 0;
+      const intentOk = this.intent(c.question) === c.intent;
+      const expectedAvailable = evidence.some(e => c.kinds.includes(e.kind));
+      const kindOk = !expectedAvailable || grounded.citations.some(e => c.kinds.includes(e.kind));
+      const issues: string[] = [];
+      if (!hasCitation) issues.push('Answer has no citation');
+      if (unknown.length) issues.push('Unknown citation ids: ' + unknown.join(', '));
+      if (!intentOk) issues.push(`Intent ${this.intent(c.question)} differs from expected ${c.intent}`);
+      if (!kindOk) issues.push('Expected evidence kind was not cited');
+      return { question: c.question, expectedIntent: c.intent, intent: this.intent(c.question), citationCount: grounded.citations.length, pass: issues.length === 0, issues };
+    });
+    const passed = cases.filter(c => c.pass).length;
+    return { generatedAt: new Date().toISOString(), total: cases.length, passed, failed: cases.length - passed, citationRate: cases.length ? Math.round(cases.filter(c => c.citationCount > 0).length / cases.length * 100) : 100, cases };
   }
 }
