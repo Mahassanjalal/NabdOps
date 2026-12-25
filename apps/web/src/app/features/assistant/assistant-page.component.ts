@@ -4,7 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { OrganizationsService } from '../../core/services/organizations.service';
 import { AssistantService } from '../../core/services/assistant.service';
 import { I18nService } from '../../core/i18n/i18n.service';
-@Component({ selector: 'nabops-assistant-page', standalone: true, imports: [CommonModule, FormsModule], templateUrl: './assistant-page.component.html' })
+@Component({ selector: 'signeva-assistant-page', standalone: true, imports: [CommonModule, FormsModule], templateUrl: './assistant-page.component.html' })
 export class AssistantPageComponent implements OnInit {
   orgs = inject(OrganizationsService); api = inject(AssistantService); i18n = inject(I18nService);
   meta = signal<any>(null); messages = signal<any[]>([]); actions = signal<any[]>([]);

@@ -18,7 +18,7 @@ async function bootstrap() {
   app.useGlobalInterceptors(new LoggingInterceptor());
 
   const swaggerConfig = new DocumentBuilder()
-    .setTitle('NabdOps API')
+    .setTitle('Signeva API')
     .setDescription('Delivery intelligence and reporting API')
     .setVersion('1.0')
     .addBearerAuth()
@@ -28,7 +28,7 @@ async function bootstrap() {
 
   await app.listen(Number(process.env.API_PORT ?? 3001));
   // eslint-disable-next-line no-console
-  console.log(`NabdOps API listening on port ${process.env.API_PORT ?? 3001}`);
+  console.log(`Signeva API listening on port ${process.env.API_PORT ?? 3001}`);
 }
 
 bootstrap();

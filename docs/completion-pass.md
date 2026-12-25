@@ -26,15 +26,15 @@ I reviewed every roadmap item and every screen, then ran the API and web app aga
 
 ## Verification performed
 - `prisma generate` passed.
-- `@nabops/api` build passed.
-- `@nabops/web` build passed.
+- `@signeva/api` build passed.
+- `@signeva/web` build passed.
 - All 10 migrations applied to local PostgreSQL 19 (embedded) including the new `20261224200000_report_schedule_runs`.
 - Seed script created the demo workspace and all records.
 - API smoke checks passed: login, health rollup, executive report, assistant grounded answer with 7 citations and a proposed escalation action, report schedule Run-now (`SUCCEEDED`, `SKIPPED` delivery because `EMAIL_API_KEY` is not set, 5 rows), invitation list, audit JSON, and dependency cycle rejection (`400 This dependency would create a cycle between projects`).
 - Live UI screenshots captured via the preview browser: 20 PNG files in `screenshots/`.
 
 ## Demo login
-After running `pnpm --filter @nabops/api prisma:seed`:
+After running `pnpm --filter @signeva/api prisma:seed`:
 - Owner: `owner@acme.demo` / `Password123!`
 - Manager: `manager@acme.demo` / `Password123!`
 - Analyst: `analyst@acme.demo` / `Password123!`

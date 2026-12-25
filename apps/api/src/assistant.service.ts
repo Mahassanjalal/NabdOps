@@ -179,7 +179,7 @@ export class AssistantService {
         body: JSON.stringify({
           model, temperature: 0.2, response_format: { type: 'json_object' },
           messages: [
-            { role: 'system', content: 'You are the NabdOps delivery assistant. Answer ONLY from the supplied workspace evidence. Do not invent facts. Cite evidence ids in square brackets like [E3]. If the evidence does not answer the question, say so clearly. Return JSON: {"answer":"string","cited":["E1"]}.' },
+            { role: 'system', content: 'You are the Signeva delivery assistant. Answer ONLY from the supplied workspace evidence. Do not invent facts. Cite evidence ids in square brackets like [E3]. If the evidence does not answer the question, say so clearly. Return JSON: {"answer":"string","cited":["E1"]}.' },
             { role: 'user', content: `Question: ${question}\n\nWorkspace evidence:\n${context}` }
           ]
         }),
@@ -220,7 +220,7 @@ export class AssistantService {
         action = {
           actionType: 'CREATE_ESCALATION',
           summary: `Create ${severity} escalation for ${project.name}`,
-          payload: { projectId: project.id, title: this.deriveActionTitle(question, project), description: `Proposed by the NabdOps assistant. Original question: ${question}`, severity },
+          payload: { projectId: project.id, title: this.deriveActionTitle(question, project), description: `Proposed by the Signeva assistant. Original question: ${question}`, severity },
           evidenceIds: evidence.filter(e => e.kind === 'PROJECT' && e.projectId === project.id).map(e => e.id)
         };
       }

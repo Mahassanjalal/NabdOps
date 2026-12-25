@@ -26,7 +26,7 @@ const DICT: Record<Lang, Record<string, string>> = {
     'auth.password': 'Password',
     'auth.signingIn': 'Signing in…',
     'auth.signInBtn': 'Sign in',
-    'auth.newTo': 'New to NabdOps?',
+    'auth.newTo': 'New to Signeva?',
     'auth.createWorkspace': 'Create your workspace',
     'auth.tagline': 'See delivery clearly. Act before risks grow.',
     'auth.taglineSub': 'Connected project health, blockers, and team capacity.',
@@ -34,7 +34,7 @@ const DICT: Record<Lang, Record<string, string>> = {
     'auth.slug': 'Workspace slug',
     'auth.continueSso': 'Continue with SSO',
     'auth.ssoHint': 'Ask your workspace admin for the workspace slug.',
-    'register.badge': 'NABDOPS / GET STARTED',
+    'register.badge': 'SIGNEVA / GET STARTED',
     'register.title': 'Create your workspace',
     'register.subtitle': 'Start with your account. We’ll create your first organization automatically.',
     'register.name': 'Full name',
@@ -203,7 +203,7 @@ const DICT: Record<Lang, Record<string, string>> = {
     'health.colOverdue': 'Overdue',
     'health.colTarget': 'Target date',
     'health.ageingBlockers': 'Ageing blockers',
-    'health.ageingBlockersSub': 'Age is measured from the first NabdOps import observation.',
+    'health.ageingBlockersSub': 'Age is measured from the first Signeva import observation.',
     'health.overdueWork': 'Overdue work',
     'health.overdueWorkSub': 'Past due date and not in a completed state.',
     'health.escalationWorkflow': 'Escalation workflow',
@@ -257,7 +257,7 @@ const DICT: Record<Lang, Record<string, string>> = {
     'cap.remove': 'Remove',
     'cap.saveProfile': 'Save profile',
     'integ.kicker': 'CONNECT YOUR DELIVERY STACK',
-    'integ.desc': 'Bring Jira and Azure DevOps work-item activity into NabdOps. Your existing systems remain the source of truth.',
+    'integ.desc': 'Bring Jira and Azure DevOps work-item activity into Signeva. Your existing systems remain the source of truth.',
     'integ.connectJira': '＋ Connect Jira',
     'integ.connectAzure': '＋ Connect Azure DevOps',
     'integ.connected': 'Connected systems',
@@ -309,7 +309,7 @@ const DICT: Record<Lang, Record<string, string>> = {
     'auth.password': 'كلمة المرور',
     'auth.signingIn': 'جاري تسجيل الدخول…',
     'auth.signInBtn': 'تسجيل الدخول',
-    'auth.newTo': 'جديد على NabdOps؟',
+    'auth.newTo': 'جديد على Signeva؟',
     'auth.createWorkspace': 'أنشئ مساحة عملك',
     'auth.tagline': 'شاهد التسليم بوضوح. تصرف قبل أن تكبر المخاطر.',
     'auth.taglineSub': 'صحة المشاريع والعوائق وطاقة الفريق في مكان واحد.',
@@ -317,7 +317,7 @@ const DICT: Record<Lang, Record<string, string>> = {
     'auth.slug': 'معرّف مساحة العمل',
     'auth.continueSso': 'المتابعة عبر الدخول الموحد',
     'auth.ssoHint': 'اطلب معرّف مساحة العمل من مسؤول مساحة العمل.',
-    'register.badge': 'NABDOPS / ابدأ الآن',
+    'register.badge': 'SIGNEVA / ابدأ الآن',
     'register.title': 'أنشئ مساحة عملك',
     'register.subtitle': 'ابدأ بحسابك. سننشئ أول مؤسسة لك تلقائياً.',
     'register.name': 'الاسم الكامل',
@@ -486,7 +486,7 @@ const DICT: Record<Lang, Record<string, string>> = {
     'health.colOverdue': 'المتأخرة',
     'health.colTarget': 'التاريخ المستهدف',
     'health.ageingBlockers': 'العوائق القديمة',
-    'health.ageingBlockersSub': 'يُقاس العمر من أول استيراد في NabdOps.',
+    'health.ageingBlockersSub': 'يُقاس العمر من أول استيراد في Signeva.',
     'health.overdueWork': 'العمل المتأخر',
     'health.overdueWorkSub': 'تجاوز تاريخ الاستحقاق وليس في حالة مكتملة.',
     'health.escalationWorkflow': 'سير التصعيد',
@@ -540,7 +540,7 @@ const DICT: Record<Lang, Record<string, string>> = {
     'cap.remove': 'إزالة',
     'cap.saveProfile': 'حفظ الملف',
     'integ.kicker': 'اربط أنظمة التسليم',
-    'integ.desc': 'اجلب نشاط عناصر العمل من Jira وAzure DevOps إلى NabdOps. تبقى أنظمتك الحالية المصدر الرئيسي للبيانات.',
+    'integ.desc': 'اجلب نشاط عناصر العمل من Jira وAzure DevOps إلى Signeva. تبقى أنظمتك الحالية المصدر الرئيسي للبيانات.',
     'integ.connectJira': '＋ ربط Jira',
     'integ.connectAzure': '＋ ربط Azure DevOps',
     'integ.connected': 'الأنظمة المتصلة',
@@ -572,7 +572,7 @@ const DICT: Record<Lang, Record<string, string>> = {
 
 @Injectable({ providedIn: 'root' })
 export class I18nService {
-  lang = signal<Lang>(typeof localStorage !== 'undefined' && localStorage.getItem('nabops.lang') === 'ar' ? 'ar' : 'en');
+  lang = signal<Lang>(typeof localStorage !== 'undefined' && localStorage.getItem('signeva.lang') === 'ar' ? 'ar' : 'en');
   constructor() { this.apply(); }
   t(key: string, params?: Record<string, string>) {
     let value = DICT[this.lang()][key] ?? DICT.en[key] ?? key;
@@ -581,7 +581,7 @@ export class I18nService {
   }
   setLang(lang: Lang) {
     this.lang.set(lang);
-    if (typeof localStorage !== 'undefined') localStorage.setItem('nabops.lang', lang);
+    if (typeof localStorage !== 'undefined') localStorage.setItem('signeva.lang', lang);
     this.apply();
   }
   toggle() { this.setLang(this.lang() === 'ar' ? 'en' : 'ar'); }

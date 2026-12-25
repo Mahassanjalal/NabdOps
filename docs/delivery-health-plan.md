@@ -17,11 +17,11 @@ Turn imported Jira/Azure DevOps work items and project baselines into an organiz
 
 ## Scoring and interpretation
 - Score starts at 100 for each project.
-- Each detected blocker subtracts 18; each overdue item subtracts 10; each blocker observed in NabdOps for at least five days subtracts another 8; each blocked predecessor subtracts 12.
+- Each detected blocker subtracts 18; each overdue item subtracts 10; each blocker observed in Signeva for at least five days subtracts another 8; each blocked predecessor subtracts 12.
 - Score is clamped to 0–100. 80–100 is On track, 60–79 At risk, below 60 Off track.
 - A work item is blocked when its source status contains a recognized blocked/waiting phrase. It is overdue when its due date is in the past and its status is not completed/resolved/closed/cancelled.
-- Ageing is measured from `importedAt` (first observed by NabdOps), not the provider's last-updated timestamp.
-- Project matching currently uses exact, case-insensitive equality between imported `projectKey` and NabdOps project `key`. Unmatched records remain visible in portfolio blocker/overdue queues but do not affect a project score.
+- Ageing is measured from `importedAt` (first observed by Signeva), not the provider's last-updated timestamp.
+- Project matching currently uses exact, case-insensitive equality between imported `projectKey` and Signeva project `key`. Unmatched records remain visible in portfolio blocker/overdue queues but do not affect a project score.
 
 ## Security and operations
 - All reads require organization membership. Escalation/dependency writes require OWNER/ADMIN/MANAGER.

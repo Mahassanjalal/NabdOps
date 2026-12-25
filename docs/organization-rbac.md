@@ -1,6 +1,6 @@
 # Organization and access management
 
-NabdOps workspaces are tenant boundaries. A user can belong to multiple organizations through Membership; role assignments are organization-scoped.
+Signeva workspaces are tenant boundaries. A user can belong to multiple organizations through Membership; role assignments are organization-scoped.
 
 ## Roles
 - **OWNER** — full workspace control and ownership.
@@ -23,4 +23,4 @@ All organization routes require a JWT bearer token and verify membership in the 
 
 Registration creates a personal workspace and OWNER membership. Existing users should create a workspace from the workspace switcher if their organization list is empty.
 
-Apply the migration with `pnpm --filter @nabops/api prisma:migrate` in development; use `prisma migrate deploy` in deployment pipelines.
+Apply the migration with `pnpm --filter @signeva/api prisma:migrate` in development; use `prisma migrate deploy` in deployment pipelines.

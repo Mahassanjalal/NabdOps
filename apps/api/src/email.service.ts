@@ -7,7 +7,7 @@ export class EmailService {
   private config() {
     const apiKey = process.env.EMAIL_API_KEY || '';
     const base = (process.env.EMAIL_API_BASE_URL || 'https://api.resend.com').replace(/\/$/, '');
-    const from = process.env.EMAIL_FROM || 'NabdOps <notifications@nabdops.local>';
+    const from = process.env.EMAIL_FROM || 'Signeva <notifications@signeva.local>';
     return { apiKey, base, from };
   }
 
@@ -36,7 +36,7 @@ export class EmailService {
   }
 
   async sendInvitation(input: { to: string; organizationName: string; role: string; inviteLink: string }): Promise<EmailResult> {
-    const subject = `You are invited to ${input.organizationName} on NabdOps`;
+    const subject = `You are invited to ${input.organizationName} on Signeva`;
     const text = `You have been invited to join the workspace "${input.organizationName}" as ${input.role}.\n\nAccept the invitation: ${input.inviteLink}\n\nThis link expires in 7 days.`;
     const html = `<p>You have been invited to join the workspace <b>${this.escape(input.organizationName)}</b> as <b>${this.escape(input.role)}</b>.</p><p><a href="${this.escape(input.inviteLink)}">Accept the invitation</a></p><p>This link expires in 7 days.</p>`;
     return this.send([input.to], subject, text, html);

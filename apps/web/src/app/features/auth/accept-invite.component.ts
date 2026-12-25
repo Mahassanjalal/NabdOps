@@ -4,9 +4,9 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { OrganizationsService } from '../../core/services/organizations.service';
 import { I18nService } from '../../core/i18n/i18n.service';
 @Component({
-  selector: 'nabops-accept-invite', standalone: true, imports: [CommonModule, RouterLink],
+  selector: 'signeva-accept-invite', standalone: true, imports: [CommonModule, RouterLink],
   template: `<main class="grid min-h-screen place-items-center bg-slate-50 p-6"><div class="w-full max-w-md rounded-2xl border bg-white p-8 text-center">
-    <div class="flex items-center justify-between"><div class="text-2xl font-bold text-indigo-600">NabdOps</div><button type="button" (click)="i18n.toggle()" class="rounded-lg border px-3 py-1.5 text-xs font-semibold">{{ i18n.t('lang.switch') }}</button></div>
+    <div class="flex items-center justify-between"><div class="text-2xl font-bold text-indigo-600">Signeva</div><button type="button" (click)="i18n.toggle()" class="rounded-lg border px-3 py-1.5 text-xs font-semibold">{{ i18n.t('lang.switch') }}</button></div>
     <h1 class="mt-6 text-2xl font-bold">{{ i18n.t('invite.title') }}</h1>
     <p class="mt-2 text-sm text-slate-500">{{ i18n.t('invite.desc') }}</p>
     <div *ngIf="error()" class="mt-4 rounded-xl bg-rose-50 p-3 text-sm text-rose-700">{{error()}}</div>
@@ -25,7 +25,7 @@ export class AcceptInviteComponent implements OnInit {
   ngOnInit() {
     this.token = this.route.snapshot.paramMap.get('token') || '';
     this.nextUrl = `/invite/${this.token}`;
-    this.signedIn = !!sessionStorage.getItem('nabops.accessToken');
+    this.signedIn = !!sessionStorage.getItem('signeva.accessToken');
     if (!this.token) this.error.set('Invitation token is missing.');
   }
   accept() {

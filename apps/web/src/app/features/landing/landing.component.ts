@@ -4,7 +4,7 @@ import { Router, RouterLink } from '@angular/router';
 import { I18nService } from '../../core/i18n/i18n.service';
 
 @Component({
-  selector: 'nabops-landing',
+  selector: 'signeva-landing',
   standalone: true,
   imports: [CommonModule, RouterLink],
   templateUrl: './landing.component.html',
@@ -28,7 +28,7 @@ export class LandingComponent {
     { value: '∞', label: 'Workspaces' }
   ];
   goWorkspace() {
-    const token = sessionStorage.getItem('nabops.accessToken');
+    const token = sessionStorage.getItem('signeva.accessToken');
     this.router.navigateByUrl(token ? '/workspace' : '/register');
   }
 }

@@ -4,7 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { OrganizationsService } from '../../core/services/organizations.service';
 import { TeamCapacityService } from '../../core/services/team-capacity.service';
 import { I18nService } from '../../core/i18n/i18n.service';
-@Component({ selector: 'nabops-team-capacity-page', standalone: true, imports: [CommonModule, FormsModule], templateUrl: './team-capacity-page.component.html' })
+@Component({ selector: 'signeva-team-capacity-page', standalone: true, imports: [CommonModule, FormsModule], templateUrl: './team-capacity-page.component.html' })
 export class TeamCapacityPageComponent implements OnInit {
   orgs = inject(OrganizationsService); api = inject(TeamCapacityService); i18n = inject(I18nService); Math = Math;
   data = signal<any>(null); loading = signal(false); saving = signal(false); error = signal(''); notice = signal('');

@@ -1,6 +1,6 @@
-# NabdOps roadmap
+# Signeva roadmap
 
-NabdOps is an intelligence layer over existing delivery systems, not a replacement for Jira, Azure DevOps, HRMS, or ERP.
+Signeva is an intelligence layer over existing delivery systems, not a replacement for Jira, Azure DevOps, HRMS, or ERP.
 
 ## Delivery sequence
 1. Platform foundation and authentication — merged.
@@ -17,4 +17,4 @@ NabdOps is an intelligence layer over existing delivery systems, not a replaceme
 - Project-to-work-item matching is fuzzy (project key or name containment, case and punctuation insensitive). Unmatched provider project keys can be turned into PLANNING projects from the integrations screen.
 - Unmatched provider records remain visible in blocker/overdue queues but are not assigned to a project score.
 - Confidence is a transparent rule-based heuristic, not a predictive model.
-- Ageing starts when NabdOps first observes/imports a work item.
+- Ageing starts when Signeva first observes/imports a work item.

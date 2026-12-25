@@ -4,7 +4,7 @@
 **Status:** Feature implementation completed; runtime verification intentionally deferred.
 
 ## Goal
-Connect Jira Cloud and Azure DevOps as source systems, securely ingest work-item data, and expose normalized delivery activity to NabdOps without replacing either provider.
+Connect Jira Cloud and Azure DevOps as source systems, securely ingest work-item data, and expose normalized delivery activity to Signeva without replacing either provider.
 
 ## Feature milestones
 1. **Tenant-aware data model** — provider connections, normalized work items, sync runs, unique source IDs, organization-scoped indexes and cascading cleanup. Complete.

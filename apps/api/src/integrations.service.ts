@@ -314,13 +314,13 @@ export class IntegrationsService implements OnModuleInit, OnModuleDestroy {
   }
   private signState(payload: any) {
     const body = Buffer.from(JSON.stringify({ ...payload, exp: Date.now() + 600000 })).toString('base64url');
-    const sig = createHmac('sha256', process.env.JWT_ACCESS_SECRET || 'nabops-oauth-state').update(body).digest('base64url');
+    const sig = createHmac('sha256', process.env.JWT_ACCESS_SECRET || 'signeva-oauth-state').update(body).digest('base64url');
     return body + '.' + sig;
   }
   private verifyState(state?: string) {
     const [body, sig] = String(state || '').split('.');
     if (!body || !sig) throw new BadRequestException('OAuth state is invalid');
-    const expected = createHmac('sha256', process.env.JWT_ACCESS_SECRET || 'nabops-oauth-state').update(body).digest('base64url');
+    const expected = createHmac('sha256', process.env.JWT_ACCESS_SECRET || 'signeva-oauth-state').update(body).digest('base64url');
     const a = Buffer.from(sig), b = Buffer.from(expected);
     if (a.length !== b.length || !timingSafeEqual(a, b)) throw new BadRequestException('OAuth state is invalid');
     const data = JSON.parse(Buffer.from(body, 'base64url').toString('utf8'));

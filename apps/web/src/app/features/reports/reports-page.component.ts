@@ -4,7 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { OrganizationsService } from '../../core/services/organizations.service';
 import { ReportsService } from '../../core/services/reports.service';
 import { I18nService } from '../../core/i18n/i18n.service';
-@Component({ selector: 'nabops-reports-page', standalone: true, imports: [CommonModule, FormsModule], templateUrl: './reports-page.component.html' })
+@Component({ selector: 'signeva-reports-page', standalone: true, imports: [CommonModule, FormsModule], templateUrl: './reports-page.component.html' })
 export class ReportsPageComponent implements OnInit {
   orgs = inject(OrganizationsService); api = inject(ReportsService); i18n = inject(I18nService); Math = Math;
   data = signal<any>(null); loading = signal(false); error = signal(''); notice = signal('');
