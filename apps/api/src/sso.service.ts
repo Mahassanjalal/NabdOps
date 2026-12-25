@@ -2,6 +2,8 @@ import { BadRequestException, Injectable, NotFoundException, ServiceUnavailableE
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import { createDecipheriv, createPublicKey, randomBytes, verify as cryptoVerify } from 'crypto';
+import { deflateSync } from 'zlib';
+import { buildAuthnRequest, buildSpMetadata, verifySamlResponse } from './saml';
 import * as bcrypt from 'bcrypt';
 import { PrismaService } from './prisma.module';
 import { AuthService } from './auth.service';
@@ -52,12 +54,51 @@ export class SsoService {
 
   private async orgForSso(slug: string) {
     const org = await this.db.organization.findUnique({ where: { slug } });
-    if (!org || !org.ssoEnabled || !org.ssoIssuerUrl || !org.ssoClientId || !org.ssoClientSecretEncrypted) throw new NotFoundException('SSO is not enabled for this workspace');
+    const samlOk = !!org && org.ssoProvider === 'SAML' && !!org.samlEntryPoint && !!org.samlIssuer && !!org.samlCertificate;
+    const oidcOk = !!org && !!org.ssoIssuerUrl && !!org.ssoClientId && !!org.ssoClientSecretEncrypted;
+    if (!org || !org.ssoEnabled || !(samlOk || oidcOk)) throw new NotFoundException('SSO is not enabled for this workspace');
     return org;
+  }
+  private spEntityId(org: any) { return `${this.apiBase()}/api/auth/saml/${org.slug}/metadata`; }
+  private samlAcsUrl(org: any) { return `${this.apiBase()}/api/auth/saml/${org.slug}/acs`; }
+  private samlStart(org: any) {
+    const id = '_' + randomBytes(16).toString('hex');
+    const xml = buildAuthnRequest({ id, destination: org.samlEntryPoint, acsUrl: this.samlAcsUrl(org), spEntityId: this.spEntityId(org) });
+    const url = new URL(org.samlEntryPoint);
+    url.searchParams.set('SAMLRequest', deflateSync(Buffer.from(xml, 'utf8')).toString('base64'));
+    url.searchParams.set('RelayState', org.slug);
+    return { url: url.toString() };
+  }
+  async samlMetadata(slug: string) {
+    const org = await this.db.organization.findUnique({ where: { slug } });
+    if (!org) throw new NotFoundException('Workspace not found');
+    return buildSpMetadata({ entityId: this.spEntityId(org), acsUrl: this.samlAcsUrl(org), name: org.name });
+  }
+  async samlAcs(slug: string, samlResponse?: string) {
+    if (!samlResponse) throw new BadRequestException('SAML response is missing');
+    const org = await this.db.organization.findUnique({ where: { slug } });
+    if (!org || !org.ssoEnabled || org.ssoProvider !== 'SAML' || !org.samlIssuer || !org.samlCertificate || !org.samlEntryPoint) throw new NotFoundException('SAML SSO is not enabled for this workspace');
+    let identity;
+    try {
+      identity = verifySamlResponse(Buffer.from(samlResponse, 'base64').toString('utf8'), { certificate: org.samlCertificate, issuer: org.samlIssuer, audience: this.spEntityId(org) });
+    } catch (e: any) {
+      throw new UnauthorizedException(String(e?.message || 'SAML response is invalid'));
+    }
+    const email = String(identity.email).trim().toLowerCase();
+    const allowed = org.allowedEmailDomains || [];
+    if (allowed.length && !allowed.includes(email.split('@')[1] || '')) throw new UnauthorizedException('This email domain is not allowed for this workspace');
+    let user = await this.db.user.findUnique({ where: { email } });
+    if (!user) user = await this.db.user.create({ data: { email, passwordHash: await bcrypt.hash(randomBytes(32).toString('hex'), 12), displayName: String(identity.displayName || email.split('@')[0]).slice(0, 80), role: 'MEMBER' } });
+    if (!user.isActive) throw new UnauthorizedException('User is inactive');
+    await this.db.membership.upsert({ where: { organizationId_userId: { organizationId: org.id, userId: user.id } }, create: { organizationId: org.id, userId: user.id, role: 'MEMBER' }, update: {} });
+    await this.db.auditEvent.create({ data: { organizationId: org.id, actorId: user.id, action: 'sso.login', resource: 'user', resourceId: user.id, metadata: { provider: 'SAML' } } });
+    const loginCode = await this.jwt.signAsync({ typ: 'sso_login', sub: user.id }, { secret: this.cfg.getOrThrow('JWT_ACCESS_SECRET'), expiresIn: '2m' });
+    return { code: loginCode, redirectUrl: `${this.appBase()}/sso/callback?code=${encodeURIComponent(loginCode)}` };
   }
 
   async start(slug: string) {
     const org = await this.orgForSso(slug);
+    if (org.ssoProvider === 'SAML') return this.samlStart(org);
     const disc = await this.discovery(org.ssoIssuerUrl!);
     const nonce = randomBytes(16).toString('hex');
     const state = await this.jwt.signAsync({ typ: 'sso_state', orgId: org.id, slug: org.slug, nonce }, { secret: this.cfg.getOrThrow('JWT_ACCESS_SECRET'), expiresIn: '10m' });
