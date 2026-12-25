@@ -4,15 +4,16 @@ import { JwtService } from '@nestjs/jwt';
 import { createDecipheriv, createPublicKey, randomBytes, verify as cryptoVerify } from 'crypto';
 import { deflateSync } from 'zlib';
 import { buildAuthnRequest, buildSpMetadata, verifySamlResponse } from './saml';
-import * as bcrypt from 'bcrypt';
 import { PrismaService } from './prisma.module';
 import { AuthService } from './auth.service';
+import { assertSafeExternalUrl } from './common/outbound-url';
+import { ExternalHttpService } from './common/external-http.service';
 
 @Injectable()
 export class SsoService {
   private discoveryCache = new Map<string, { at: number; data: any }>();
   private jwksCache = new Map<string, { at: number; data: any }>();
-  constructor(private db: PrismaService, private jwt: JwtService, private cfg: ConfigService, private auth: AuthService) {}
+  constructor(private db: PrismaService, private jwt: JwtService, private cfg: ConfigService, private auth: AuthService, private http: ExternalHttpService) {}
 
   private apiBase() { return (process.env.API_PUBLIC_URL || `http://localhost:${process.env.API_PORT ?? 3000}`).replace(/\/$/, ''); }
   private appBase() { return (process.env.APP_PUBLIC_URL || 'http://localhost:4200').replace(/\/$/, ''); }
@@ -31,7 +32,8 @@ export class SsoService {
     const cached = this.discoveryCache.get(issuerUrl);
     if (cached && Date.now() - cached.at < 10 * 60 * 1000) return cached.data;
     try {
-      const res = await fetch(`${issuerUrl.replace(/\/$/, '')}/.well-known/openid-configuration`, { signal: AbortSignal.timeout(15000) });
+      const discoveryUrl = await assertSafeExternalUrl(`${issuerUrl.replace(/\/$/, '')}/.well-known/openid-configuration`, 'SSO issuer URL');
+      const res = await this.http.fetch('sso-discovery', discoveryUrl, { redirect: 'error' }, 15000);
       if (!res.ok) throw new Error('Discovery endpoint returned HTTP ' + res.status);
       const data: any = await res.json();
       if (!data.authorization_endpoint || !data.token_endpoint || !data.jwks_uri || !data.issuer) throw new Error('Discovery document is incomplete');
@@ -45,7 +47,8 @@ export class SsoService {
   private async jwks(jwksUri: string) {
     const cached = this.jwksCache.get(jwksUri);
     if (cached && Date.now() - cached.at < 10 * 60 * 1000) return cached.data;
-    const res = await fetch(jwksUri, { signal: AbortSignal.timeout(15000) });
+    const safeUrl = await assertSafeExternalUrl(jwksUri, 'SSO signing key URL');
+    const res = await this.http.fetch('sso-jwks', safeUrl, { redirect: 'error' }, 15000);
     if (!res.ok) throw new BadRequestException('Could not load SSO signing keys');
     const data: any = await res.json();
     this.jwksCache.set(jwksUri, { at: Date.now(), data });
@@ -97,7 +100,7 @@ export class SsoService {
     const allowed = org.allowedEmailDomains || [];
     if (allowed.length && !allowed.includes(email.split('@')[1] || '')) throw new UnauthorizedException('This email domain is not allowed for this workspace');
     let user = await this.db.user.findUnique({ where: { email } });
-    if (!user) user = await this.db.user.create({ data: { email, passwordHash: await bcrypt.hash(randomBytes(32).toString('hex'), 12), displayName: String(identity.displayName || email.split('@')[0]).slice(0, 80), role: 'MEMBER' } });
+    if (!user) user = await this.db.user.create({ data: { email, passwordHash: await this.auth.hashPassword(randomBytes(32).toString('hex')), displayName: String(identity.displayName || email.split('@')[0]).slice(0, 80), role: 'MEMBER' } });
     if (!user.isActive) throw new UnauthorizedException('User is inactive');
     await this.db.membership.upsert({ where: { organizationId_userId: { organizationId: org.id, userId: user.id } }, create: { organizationId: org.id, userId: user.id, role: 'MEMBER' }, update: {} });
     await this.db.auditEvent.create({ data: { organizationId: org.id, actorId: user.id, action: 'sso.login', resource: 'user', resourceId: user.id, metadata: { provider: 'SAML' } } });
@@ -158,7 +161,8 @@ export class SsoService {
     const body = new URLSearchParams({ grant_type: 'authorization_code', code, redirect_uri: this.redirectUri(), client_id: org.ssoClientId!, client_secret: this.decrypt(org.ssoClientSecretEncrypted!) });
     let tokenData: any;
     try {
-      const res = await fetch(disc.token_endpoint, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' }, body: body.toString(), signal: AbortSignal.timeout(20000) });
+      const tokenEndpoint = await assertSafeExternalUrl(disc.token_endpoint, 'SSO token endpoint');
+      const res = await this.http.fetch('sso-token', tokenEndpoint, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' }, body: body.toString(), redirect: 'error' }, 20000);
       tokenData = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(tokenData.error_description || tokenData.error || ('HTTP ' + res.status));
     } catch (e: any) {
@@ -171,7 +175,7 @@ export class SsoService {
     if (allowed.length && !allowed.includes(email.split('@')[1] || '')) throw new UnauthorizedException('This email domain is not allowed for this workspace');
     let user = await this.db.user.findUnique({ where: { email } });
     if (!user) {
-      user = await this.db.user.create({ data: { email, passwordHash: await bcrypt.hash(randomBytes(32).toString('hex'), 12), displayName: String(identity.name || email.split('@')[0]).slice(0, 80), role: 'MEMBER' } });
+      user = await this.db.user.create({ data: { email, passwordHash: await this.auth.hashPassword(randomBytes(32).toString('hex')), displayName: String(identity.name || email.split('@')[0]).slice(0, 80), role: 'MEMBER' } });
     }
     if (!user.isActive) throw new UnauthorizedException('User is inactive');
     await this.db.membership.upsert({ where: { organizationId_userId: { organizationId: org.id, userId: user.id } }, create: { organizationId: org.id, userId: user.id, role: 'MEMBER' }, update: {} });
@@ -183,7 +187,7 @@ export class SsoService {
   async exchange(code: string) {
     let decoded: any;
     try {
-      decoded = await this.jwt.verifyAsync(code, { secret: this.cfg.getOrThrow('JWT_ACCESS_SECRET') });
+      decoded = await this.jwt.verifyAsync(code, { secret: this.cfg.getOrThrow('JWT_ACCESS_SECRET'), algorithms: ['HS256'] });
     } catch {
       throw new UnauthorizedException('SSO login code is invalid or expired');
     }

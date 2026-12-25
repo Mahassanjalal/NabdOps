@@ -1,5 +1,7 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from './prisma.module';
+import { WorkspaceAccessService } from './common/workspace-access.service';
+import { CacheService } from './common/cache.service';
 
 const DAY = 86400000;
 const HOLIDAY_PRESETS: Record<string, { name: string; month: number; day: number }[]> = {
@@ -12,11 +14,9 @@ const HOLIDAY_PRESETS: Record<string, { name: string; month: number; day: number
 };
 @Injectable()
 export class TeamCapacityService {
-  constructor(private readonly db: PrismaService) {}
+  constructor(private readonly db: PrismaService, private readonly guard: WorkspaceAccessService, private readonly cache: CacheService) {}
   private async access(orgId: string, userId: string, write = false) {
-    const member = await this.db.membership.findUnique({ where: { organizationId_userId: { organizationId: orgId, userId } } });
-    if (!member) throw new NotFoundException('Workspace not found');
-    if (write && !['OWNER', 'ADMIN', 'MANAGER'].includes(member.role)) throw new ForbiddenException('Only workspace owners, admins, and managers can change team capacity');
+    return this.guard.require(orgId, userId, write ? 'manage' : 'read', 'Only workspace owners, admins, and managers can change team capacity');
   }
   private startOfWeek(value: Date) {
     const d = new Date(Date.UTC(value.getUTCFullYear(), value.getUTCMonth(), value.getUTCDate()));
@@ -37,6 +37,10 @@ export class TeamCapacityService {
     await this.access(orgId, user.id);
     const from = fromValue && !Number.isNaN(Date.parse(fromValue)) ? new Date(fromValue) : new Date();
     const count = Math.min(12, Math.max(1, Number.parseInt(weeksValue || '6', 10) || 6));
+    const key = `capacity:overview:${this.dateOnly(this.startOfWeek(from))}:${count}`;
+    return this.cache.getOrSet(orgId, key, 30, () => this.buildOverview(orgId, from, count));
+  }
+  private async buildOverview(orgId: string, from: Date, count: number) {
     const weeks = this.weeks(from, count);
     const rangeStart = weeks[0].start;
     const rangeEnd = weeks[weeks.length - 1].end;
@@ -610,8 +614,8 @@ export class TeamCapacityService {
     return rows.sort((a, b) => (a.status === 'PENDING' ? 0 : 1) - (b.status === 'PENDING' ? 0 : 1) || b.createdAt.getTime() - a.createdAt.getTime());
   }
   async createAllocationRequest(orgId: string, user: any, body: any) {
-    const member = await this.db.membership.findUnique({ where: { organizationId_userId: { organizationId: orgId, userId: user.id } } });
-    if (!member) throw new NotFoundException('Workspace not found');
+    const member = await this.access(orgId, user.id);
+    if (!this.guard.can(member.role, 'manage') && body.membershipId !== member.id) throw new ForbiddenException('You can only request allocation changes for yourself');
     const startDate = new Date(body.startDate), endDate = new Date(body.endDate), weeklyHours = Number(body.weeklyHours);
     await this.validateAllocation(orgId, body.membershipId, body.projectId, startDate, endDate, weeklyHours);
     if (body.targetAllocationId) {

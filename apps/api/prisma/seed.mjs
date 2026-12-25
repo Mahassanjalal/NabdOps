@@ -1,5 +1,5 @@
 import { PrismaClient } from '@prisma/client';
-import bcrypt from 'bcrypt';
+import argon2 from 'argon2';
 
 const db = new PrismaClient();
 const day = 86400000;
@@ -7,7 +7,7 @@ const now = Date.now();
 const d = (offset) => new Date(now + offset * day);
 
 async function main() {
-  const passwordHash = await bcrypt.hash('Password123!', 12);
+  const passwordHash = await argon2.hash('Password123!');
   const makeUser = (email, displayName) => db.user.upsert({ where: { email }, update: { displayName, passwordHash, isActive: true }, create: { email, displayName, passwordHash, role: 'OWNER' } });
   const owner = await makeUser('owner@acme.demo', 'Layla Hassan');
   const manager = await makeUser('manager@acme.demo', 'Omar Khan');
