@@ -36,6 +36,21 @@ export class TeamCapacityController {
   @Post('what-if') whatIf(@Param('orgId') orgId: string, @Req() req: any, @Body() body: any) {
     return this.service.whatIf(orgId, req.user, body);
   }
+  @Post('what-if/ask') askWhatIf(@Param('orgId') orgId: string, @Req() req: any, @Body() body: any) {
+    return this.service.askWhatIf(orgId, req.user, body);
+  }
+  @Get('holidays') listHolidays(@Param('orgId') orgId: string, @Req() req: any, @Query('from') from?: string, @Query('to') to?: string) {
+    return this.service.listHolidays(orgId, req.user, from, to);
+  }
+  @Post('holidays') createHoliday(@Param('orgId') orgId: string, @Req() req: any, @Body() body: any) {
+    return this.service.createHoliday(orgId, req.user, body);
+  }
+  @Post('holidays/import') importHolidays(@Param('orgId') orgId: string, @Req() req: any, @Body() body: any) {
+    return this.service.importHolidays(orgId, req.user, body);
+  }
+  @Delete('holidays/:id') removeHoliday(@Param('orgId') orgId: string, @Param('id') id: string, @Req() req: any) {
+    return this.service.removeHoliday(orgId, req.user, id);
+  }
   @Get('balancing') balancing(@Param('orgId') orgId: string, @Req() req: any) {
     return this.service.balancing(orgId, req.user);
   }
