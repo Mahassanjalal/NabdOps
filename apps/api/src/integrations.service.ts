@@ -3,6 +3,10 @@ import { createCipheriv, createDecipheriv, createHmac, randomBytes, timingSafeEq
 import { IntegrationProvider, Prisma } from '@prisma/client';
 import { PrismaService } from './prisma.module';
 import { CreateIntegrationDto, UpdateIntegrationDto } from './integrations.dto';
+import { WorkspaceAccessService } from './common/workspace-access.service';
+import { Pagination, parsePagination } from './common/pagination';
+import { ExternalHttpService } from './common/external-http.service';
+import { JobLockService } from './common/job-lock.service';
 
 type Actor = { id: string };
 type WorkItem = { externalId: string; projectKey?: string; title: string; description?: string; workItemType?: string; status?: string; priority?: string; assigneeName?: string; assigneeEmail?: string; externalUrl: string; dueDate?: Date; sourceUpdatedAt?: Date };
@@ -14,7 +18,7 @@ const OAUTH_PROVIDERS = ['JIRA_CLOUD', 'AZURE_DEVOPS'];
 @Injectable()
 export class IntegrationsService implements OnModuleInit, OnModuleDestroy {
   private timer: any;
-  constructor(private db: PrismaService) {}
+  constructor(private db: PrismaService, private guard: WorkspaceAccessService, private http: ExternalHttpService, private locks: JobLockService) {}
   onModuleInit() {
     if (process.env.DISABLE_SCHEDULER === 'true') return;
     this.timer = setInterval(() => { this.processScheduledSyncs().catch(() => undefined); }, 300000);
@@ -23,23 +27,32 @@ export class IntegrationsService implements OnModuleInit, OnModuleDestroy {
   onModuleDestroy() { if (this.timer) clearInterval(this.timer); }
 
   async processScheduledSyncs() {
-    const connections = await this.db.integrationConnection.findMany({ where: { status: 'CONNECTED' } });
-    let processed = 0;
-    for (const c of connections) {
+    const connections = await this.db.integrationConnection.findMany({ where: { status: 'CONNECTED' }, select: { id: true, organizationId: true, syncIntervalMinutes: true, lastSyncAt: true } });
+    const due = connections.filter(c => {
       const intervalMs = Math.max(5, c.syncIntervalMinutes || 60) * 60000;
       const last = c.lastSyncAt ? new Date(c.lastSyncAt).getTime() : 0;
-      if (last && Date.now() - last < intervalMs) continue;
-      const member = await this.db.membership.findFirst({ where: { organizationId: c.organizationId, role: { in: ['OWNER', 'ADMIN', 'MANAGER'] } }, orderBy: { joinedAt: 'asc' } });
-      if (!member) continue;
-      try { await this.sync(c.organizationId, c.id, { id: member.userId }); processed++; } catch { /* scheduled sync failures are recorded on the connection */ }
+      return !last || Date.now() - last >= intervalMs;
+    });
+    if (!due.length) return { processed: 0 };
+    const orgIds = [...new Set(due.map(c => c.organizationId))];
+    const members = await this.db.membership.findMany({
+      where: { organizationId: { in: orgIds }, role: { in: ['OWNER', 'ADMIN', 'MANAGER'] } },
+      orderBy: { joinedAt: 'asc' },
+      select: { organizationId: true, userId: true }
+    });
+    const actorByOrg = new Map<string, string>();
+    for (const member of members) if (!actorByOrg.has(member.organizationId)) actorByOrg.set(member.organizationId, member.userId);
+    let processed = 0;
+    for (const c of due) {
+      const actorId = actorByOrg.get(c.organizationId);
+      if (!actorId) continue;
+      try { await this.sync(c.organizationId, c.id, { id: actorId }); processed++; } catch { /* recorded on the connection or skipped because another instance holds the lock */ }
     }
     return { processed };
   }
 
   private async access(orgId: string, userId: string, write = false) {
-    const m = await this.db.membership.findUnique({ where: { organizationId_userId: { organizationId: orgId, userId } } });
-    if (!m) throw new NotFoundException('Workspace not found');
-    if (write && !['OWNER', 'ADMIN', 'MANAGER'].includes(m.role)) throw new ForbiddenException('Only workspace owners, admins, and managers can manage integrations');
+    await this.guard.require(orgId, userId, write ? 'manage' : 'read', 'Only workspace owners, admins, and managers can manage integrations');
   }
   private key() {
     const v = process.env.INTEGRATION_ENCRYPTION_KEY || '';
@@ -95,7 +108,7 @@ export class IntegrationsService implements OnModuleInit, OnModuleDestroy {
     if (c.provider === 'JIRA_CLOUD') {
       const clientId = process.env.JIRA_OAUTH_CLIENT_ID, clientSecret = process.env.JIRA_OAUTH_CLIENT_SECRET;
       if (!clientId || !clientSecret) throw new Error('Jira OAuth is not configured');
-      const res = await fetch('https://auth.atlassian.com/oauth/token', { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ grant_type: 'refresh_token', client_id: clientId, client_secret: clientSecret, refresh_token: cred.refreshToken }), signal: AbortSignal.timeout(20000) });
+      const res = await this.http.fetch('jira-oauth', 'https://auth.atlassian.com/oauth/token', { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ grant_type: 'refresh_token', client_id: clientId, client_secret: clientSecret, refresh_token: cred.refreshToken }) }, 20000);
       const raw = await res.text();
       if (!res.ok) throw new Error('Jira OAuth refresh failed: HTTP ' + res.status);
       return this.parseTokenBody(raw, cred.refreshToken);
@@ -104,7 +117,7 @@ export class IntegrationsService implements OnModuleInit, OnModuleDestroy {
       const clientSecret = process.env.AZURE_DEVOPS_CLIENT_SECRET;
       if (!clientSecret) throw new Error('Azure DevOps OAuth is not configured');
       const body = new URLSearchParams({ client_assertion_type: 'urn:ietf:params:oauth:client-assertion-type:jwt-bearer', client_assertion: clientSecret, grant_type: 'refresh_token', refresh_token: cred.refreshToken || '', redirect_uri: this.oauthRedirect() });
-      const res = await fetch('https://app.vssps.visualstudio.com/oauth2/token', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' }, body: body.toString(), signal: AbortSignal.timeout(20000) });
+      const res = await this.http.fetch('azure-oauth', 'https://app.vssps.visualstudio.com/oauth2/token', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' }, body: body.toString() }, 20000);
       const raw = await res.text();
       if (!res.ok) throw new Error('Azure DevOps OAuth refresh failed: HTTP ' + res.status);
       return this.parseTokenBody(raw, cred.refreshToken);
@@ -153,7 +166,8 @@ export class IntegrationsService implements OnModuleInit, OnModuleDestroy {
     else if (c.provider === 'AZURE_DEVOPS') headers.Authorization = 'Basic ' + Buffer.from(':' + cred.accessToken).toString('base64');
     else if (c.provider === 'GITHUB_ISSUES') headers.Authorization = 'Bearer ' + cred.accessToken;
     else headers.Authorization = cred.accessToken;
-    const r = await fetch(c.baseUrl + path, { ...init, headers, signal: AbortSignal.timeout(20000) });
+    const breaker = c.provider === 'JIRA_CLOUD' ? 'jira-api' : c.provider === 'AZURE_DEVOPS' ? 'azure-devops-api' : c.provider === 'GITHUB_ISSUES' ? 'github-api' : 'linear-api';
+    const r = await this.http.fetch(breaker, c.baseUrl + path, { ...init, headers }, 20000);
     const raw = await r.text();
     let data: any = {};
     try { data = raw ? JSON.parse(raw) : {}; } catch { /* non-JSON response */ }
@@ -263,34 +277,49 @@ export class IntegrationsService implements OnModuleInit, OnModuleDestroy {
   async sync(orgId: string, id: string, user: Actor) {
     await this.access(orgId, user.id, true);
     const c = await this.get(orgId, id);
-    const since = c.lastSyncAt ? new Date(c.lastSyncAt) : undefined;
-    const mode = since ? 'INCREMENTAL' : 'FULL';
-    const run = await this.db.integrationSyncRun.create({ data: { connectionId: id, mode } });
-    try {
-      const rows = await this.fetchItems(c, since);
-      let created = 0, updated = 0;
-      for (const item of rows) {
-        const where = { connectionId_externalId: { connectionId: id, externalId: item.externalId } };
-        const old = await this.db.externalWorkItem.findUnique({ where, select: { id: true } });
-        await this.db.externalWorkItem.upsert({ where, create: { organizationId: orgId, connectionId: id, ...item }, update: item });
-        old ? updated++ : created++;
+    return this.locks.withLock(`integration-sync:${id}`, 15 * 60 * 1000, async () => {
+      const since = c.lastSyncAt ? new Date(c.lastSyncAt) : undefined;
+      const mode = since ? 'INCREMENTAL' : 'FULL';
+      const run = await this.db.integrationSyncRun.create({ data: { connectionId: id, mode } });
+      try {
+        const fetched = await this.fetchItems(c, since);
+        const unique = new Map<string, WorkItem>();
+        for (const item of fetched) unique.set(item.externalId, item);
+        const rows = [...unique.values()];
+        const existing = rows.length ? await this.db.externalWorkItem.findMany({ where: { connectionId: id, externalId: { in: rows.map(x => x.externalId) } }, select: { externalId: true } }) : [];
+        const existingIds = new Set(existing.map(x => x.externalId));
+        const created = rows.filter(x => !existingIds.has(x.externalId)).length;
+        const updated = rows.length - created;
+        for (let i = 0; i < rows.length; i += 50) {
+          const chunk = rows.slice(i, i + 50);
+          await this.db.$transaction(chunk.map(item => this.db.externalWorkItem.upsert({
+            where: { connectionId_externalId: { connectionId: id, externalId: item.externalId } },
+            create: { organizationId: orgId, connectionId: id, ...item },
+            update: item
+          })));
+        }
+        const at = new Date();
+        await this.db.integrationSyncRun.update({ where: { id: run.id }, data: { status: 'SUCCEEDED', completedAt: at, fetchedCount: fetched.length, createdCount: created, updatedCount: updated } });
+        await this.db.integrationConnection.update({ where: { id }, data: { status: 'CONNECTED', lastSyncAt: at, lastError: null } });
+        await this.db.auditEvent.create({ data: { organizationId: orgId, actorId: user.id, action: 'integration.synced', resource: 'integration', resourceId: id, metadata: { provider: c.provider, mode, fetched: fetched.length, created, updated } } });
+        return { runId: run.id, mode, status: 'SUCCEEDED', fetchedCount: fetched.length, createdCount: created, updatedCount: updated, completedAt: at };
+      } catch (e: any) {
+        const msg = String(e.message || 'Sync failed').slice(0, 300);
+        await this.db.integrationSyncRun.update({ where: { id: run.id }, data: { status: 'FAILED', completedAt: new Date(), errorMessage: msg } });
+        await this.db.integrationConnection.update({ where: { id }, data: { status: 'ERROR', lastError: msg } });
+        throw new BadRequestException(msg);
       }
-      const at = new Date();
-      await this.db.integrationSyncRun.update({ where: { id: run.id }, data: { status: 'SUCCEEDED', completedAt: at, fetchedCount: rows.length, createdCount: created, updatedCount: updated } });
-      await this.db.integrationConnection.update({ where: { id }, data: { status: 'CONNECTED', lastSyncAt: at, lastError: null } });
-      await this.db.auditEvent.create({ data: { organizationId: orgId, actorId: user.id, action: 'integration.synced', resource: 'integration', resourceId: id, metadata: { provider: c.provider, mode, fetched: rows.length, created, updated } } });
-      return { runId: run.id, mode, status: 'SUCCEEDED', fetchedCount: rows.length, createdCount: created, updatedCount: updated, completedAt: at };
-    } catch (e: any) {
-      const msg = String(e.message || 'Sync failed').slice(0, 300);
-      await this.db.integrationSyncRun.update({ where: { id: run.id }, data: { status: 'FAILED', completedAt: new Date(), errorMessage: msg } });
-      await this.db.integrationConnection.update({ where: { id }, data: { status: 'ERROR', lastError: msg } });
-      throw new BadRequestException(msg);
-    }
+    });
   }
-  async workItems(orgId: string, id: string, user: Actor, search?: string, status?: string) {
+  async workItems(orgId: string, id: string, user: Actor, search?: string, status?: string, pagination: Pagination = parsePagination({}, 50, 200)) {
     await this.access(orgId, user.id);
     await this.get(orgId, id);
-    return this.db.externalWorkItem.findMany({ where: { organizationId: orgId, connectionId: id, ...(status ? { status: { equals: status, mode: 'insensitive' } } : {}), ...(search ? { OR: [{ title: { contains: search, mode: 'insensitive' } }, { externalId: { contains: search, mode: 'insensitive' } }, { projectKey: { contains: search, mode: 'insensitive' } }, { assigneeName: { contains: search, mode: 'insensitive' } }] } : {}) }, orderBy: { sourceUpdatedAt: 'desc' }, take: 200 });
+    const where: any = { organizationId: orgId, connectionId: id, ...(status ? { status: { equals: status, mode: 'insensitive' } } : {}), ...(search ? { OR: [{ title: { contains: search, mode: 'insensitive' } }, { externalId: { contains: search, mode: 'insensitive' } }, { projectKey: { contains: search, mode: 'insensitive' } }, { assigneeName: { contains: search, mode: 'insensitive' } }] } : {}) };
+    const [rows, total] = await this.db.$transaction([
+      this.db.externalWorkItem.findMany({ where, orderBy: { sourceUpdatedAt: 'desc' }, skip: pagination.skip, take: pagination.limit }),
+      this.db.externalWorkItem.count({ where })
+    ]);
+    return { rows, total };
   }
   async runs(orgId: string, id: string, user: Actor) {
     await this.access(orgId, user.id);
@@ -312,15 +341,20 @@ export class IntegrationsService implements OnModuleInit, OnModuleDestroy {
     if (!clientId || !clientSecret) throw new BadRequestException(provider === 'JIRA_CLOUD' ? 'Jira OAuth is not configured. Set JIRA_OAUTH_CLIENT_ID and JIRA_OAUTH_CLIENT_SECRET.' : 'Azure DevOps OAuth is not configured. Set AZURE_DEVOPS_CLIENT_ID and AZURE_DEVOPS_CLIENT_SECRET.');
     return { clientId, clientSecret };
   }
+  private stateSecret() {
+    const secret = process.env.JWT_ACCESS_SECRET;
+    if (!secret) throw new InternalServerErrorException('JWT_ACCESS_SECRET is required for OAuth state signing');
+    return secret;
+  }
   private signState(payload: any) {
     const body = Buffer.from(JSON.stringify({ ...payload, exp: Date.now() + 600000 })).toString('base64url');
-    const sig = createHmac('sha256', process.env.JWT_ACCESS_SECRET || 'signeva-oauth-state').update(body).digest('base64url');
+    const sig = createHmac('sha256', this.stateSecret()).update(body).digest('base64url');
     return body + '.' + sig;
   }
   private verifyState(state?: string) {
     const [body, sig] = String(state || '').split('.');
     if (!body || !sig) throw new BadRequestException('OAuth state is invalid');
-    const expected = createHmac('sha256', process.env.JWT_ACCESS_SECRET || 'signeva-oauth-state').update(body).digest('base64url');
+    const expected = createHmac('sha256', this.stateSecret()).update(body).digest('base64url');
     const a = Buffer.from(sig), b = Buffer.from(expected);
     if (a.length !== b.length || !timingSafeEqual(a, b)) throw new BadRequestException('OAuth state is invalid');
     const data = JSON.parse(Buffer.from(body, 'base64url').toString('utf8'));
@@ -347,17 +381,20 @@ export class IntegrationsService implements OnModuleInit, OnModuleDestroy {
     if (error) throw new BadRequestException('OAuth provider returned an error: ' + String(errorDescription || error).slice(0, 160));
     if (!code || !state) throw new BadRequestException('OAuth callback is missing code or state');
     const payload = this.verifyState(state);
+    if (!payload.orgId || !payload.userId) throw new BadRequestException('OAuth state is invalid');
     const org = await this.db.organization.findUnique({ where: { id: payload.orgId }, select: { id: true } });
     if (!org) throw new NotFoundException('Workspace not found');
+    const membership = await this.db.membership.findUnique({ where: { organizationId_userId: { organizationId: payload.orgId, userId: payload.userId } } });
+    if (!membership || !['OWNER', 'ADMIN', 'MANAGER'].includes(membership.role)) throw new ForbiddenException('You no longer have permission to manage integrations in this workspace');
     const provider = payload.provider === 'AZURE_DEVOPS' ? 'AZURE_DEVOPS' : 'JIRA_CLOUD';
     const { clientId, clientSecret } = this.oauthClient(provider);
     let cred: Credentials, baseUrl: string, name: string, accountEmail: string | null = null;
     if (provider === 'JIRA_CLOUD') {
-      const res = await fetch('https://auth.atlassian.com/oauth/token', { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ grant_type: 'authorization_code', client_id: clientId, client_secret: clientSecret, code, redirect_uri: this.oauthRedirect() }), signal: AbortSignal.timeout(20000) });
+      const res = await this.http.fetch('jira-oauth', 'https://auth.atlassian.com/oauth/token', { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ grant_type: 'authorization_code', client_id: clientId, client_secret: clientSecret, code, redirect_uri: this.oauthRedirect() }) }, 20000);
       const raw = await res.text();
       if (!res.ok) throw new BadRequestException('Jira OAuth token exchange failed: HTTP ' + res.status);
       cred = this.parseTokenBody(raw);
-      const sitesRes = await fetch('https://api.atlassian.com/oauth/token/accessible-resources', { headers: { Authorization: 'Bearer ' + cred.accessToken, Accept: 'application/json' }, signal: AbortSignal.timeout(20000) });
+      const sitesRes = await this.http.fetch('jira-api', 'https://api.atlassian.com/oauth/token/accessible-resources', { headers: { Authorization: 'Bearer ' + cred.accessToken, Accept: 'application/json' } }, 20000);
       const sites: any[] = await sitesRes.json().catch(() => []);
       const site = Array.isArray(sites) ? sites.find((s: any) => s.url && s.scopes?.includes('read:jira-work')) || sites[0] : null;
       if (!site?.url) throw new BadRequestException('No Jira Cloud site is available for this Atlassian account');
@@ -366,7 +403,7 @@ export class IntegrationsService implements OnModuleInit, OnModuleDestroy {
     } else {
       baseUrl = this.base('AZURE_DEVOPS', payload.baseUrl || '');
       const body = new URLSearchParams({ client_assertion_type: 'urn:ietf:params:oauth:client-assertion-type:jwt-bearer', client_assertion: clientSecret, grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer', assertion: code, redirect_uri: this.oauthRedirect() });
-      const res = await fetch('https://app.vssps.visualstudio.com/oauth2/token', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' }, body: body.toString(), signal: AbortSignal.timeout(20000) });
+      const res = await this.http.fetch('azure-oauth', 'https://app.vssps.visualstudio.com/oauth2/token', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' }, body: body.toString() }, 20000);
       const raw = await res.text();
       if (!res.ok) throw new BadRequestException('Azure DevOps OAuth token exchange failed: HTTP ' + res.status);
       cred = this.parseTokenBody(raw);

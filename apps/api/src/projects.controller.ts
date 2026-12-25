@@ -1,11 +1,12 @@
-import { Body, Controller, Get, Param, Patch, Post, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Param, Patch, Post, Req, Res, UseGuards } from '@nestjs/common';
+import { parsePagination, setPaginationHeaders } from './common/pagination';
 import { AuthGuard } from '@nestjs/passport';
 import { ProjectsService } from './projects.service';
 import { CreateMilestoneDto, CreateProjectDto, UpdateMilestoneDto, UpdateProjectDto } from './projects.dto';
 @Controller('organizations/:orgId/projects') @UseGuards(AuthGuard('jwt'))
 export class ProjectsController {
   constructor(private service:ProjectsService){}
-  @Get() list(@Param('orgId') orgId:string,@Req() r:any){return this.service.list(orgId,r.user);}
+  @Get() async list(@Param('orgId') orgId:string,@Req() r:any,@Res({passthrough:true}) res:any){const p=parsePagination(r.query);const {rows,total}=await this.service.list(orgId,r.user,p);setPaginationHeaders(res,total,p);return rows;}
   @Post() create(@Param('orgId') orgId:string,@Req() r:any,@Body() d:CreateProjectDto){return this.service.create(orgId,r.user,d);}
   @Get(':id') get(@Param('orgId') orgId:string,@Param('id') id:string,@Req() r:any){return this.service.get(orgId,id,r.user);}
   @Patch(':id') update(@Param('orgId') orgId:string,@Param('id') id:string,@Req() r:any,@Body() d:UpdateProjectDto){return this.service.update(orgId,id,r.user,d);}

@@ -1,19 +1,23 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { randomBytes } from 'crypto';
 import { PrismaService } from './prisma.module';
+import { WorkspaceAccessService } from './common/workspace-access.service';
 import { CreateMilestoneDto, CreateProjectDto, UpdateMilestoneDto, UpdateProjectDto } from './projects.dto';
+import { Pagination, parsePagination } from './common/pagination';
 @Injectable()
 export class ProjectsService {
-  constructor(private db:PrismaService){}
+  constructor(private db:PrismaService, private guard:WorkspaceAccessService){}
   private async membership(orgId:string,userId:string,write=false){
-    const m=await this.db.membership.findUnique({where:{organizationId_userId:{organizationId:orgId,userId}}});
-    if(!m)throw new NotFoundException('Workspace not found');
-    if(write&&!['OWNER','ADMIN','MANAGER'].includes(m.role))throw new ForbiddenException('You cannot modify projects in this workspace');
-    return m;
+    return this.guard.require(orgId,userId,write?'manage':'read','You cannot modify projects in this workspace');
   }
-  async list(orgId:string,user:any){
+  async list(orgId:string,user:any,pagination:Pagination=parsePagination({})){
     await this.membership(orgId,user.id);
-    return this.db.project.findMany({where:{organizationId:orgId},include:{owner:{select:{id:true,displayName:true,email:true}},_count:{select:{milestones:true}}},orderBy:{updatedAt:'desc'}});
+    const where={organizationId:orgId};
+    const [rows,total]=await this.db.$transaction([
+      this.db.project.findMany({where,include:{owner:{select:{id:true,displayName:true,email:true}},_count:{select:{milestones:true}}},orderBy:{updatedAt:'desc'},skip:pagination.skip,take:pagination.limit}),
+      this.db.project.count({where})
+    ]);
+    return {rows,total};
   }
   async get(orgId:string,id:string,user:any){
     await this.membership(orgId,user.id);

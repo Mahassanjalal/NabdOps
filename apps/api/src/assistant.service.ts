@@ -3,6 +3,8 @@ import { Prisma } from '@prisma/client';
 import { PrismaService } from './prisma.module';
 import { ReportsService } from './reports.service';
 import { DeliveryHealthService } from './delivery-health.service';
+import { WorkspaceAccessService } from './common/workspace-access.service';
+import { ExternalHttpService } from './common/external-http.service';
 
 type Evidence = { id: string; kind: string; title: string; detail: string; projectKey?: string; projectId?: string; externalId?: string; url?: string; escalationId?: string; };
 
@@ -14,14 +16,13 @@ export class AssistantService {
   constructor(
     private readonly db: PrismaService,
     private readonly reports: ReportsService,
-    private readonly health: DeliveryHealthService
+    private readonly health: DeliveryHealthService,
+    private readonly guard: WorkspaceAccessService,
+    private readonly http: ExternalHttpService
   ) {}
 
   private async access(orgId: string, userId: string, write = false) {
-    const member = await this.db.membership.findUnique({ where: { organizationId_userId: { organizationId: orgId, userId } } });
-    if (!member) throw new NotFoundException('Workspace not found');
-    if (write && !WRITE_ROLES.includes(member.role)) throw new ForbiddenException('Only workspace owners, admins, and managers can approve assistant actions');
-    return member;
+    return this.guard.require(orgId, userId, write ? 'manage' : 'read', 'Only workspace owners, admins, and managers can approve assistant actions');
   }
 
   private audit(organizationId: string, actorId: string, action: string, resource: string, resourceId: string, metadata?: any) {
@@ -173,7 +174,7 @@ export class AssistantService {
     const model = process.env.AI_MODEL || 'gpt-4o-mini';
     const context = evidence.slice(0, 90).map(e => `[${e.id}] ${e.kind}: ${e.title} — ${e.detail}`).join('\n').slice(0, 26000);
     try {
-      const res = await fetch(`${base}/chat/completions`, {
+      const res = await this.http.fetch('assistant-llm', `${base}/chat/completions`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -182,9 +183,8 @@ export class AssistantService {
             { role: 'system', content: 'You are the Signeva delivery assistant. Answer ONLY from the supplied workspace evidence. Do not invent facts. Cite evidence ids in square brackets like [E3]. If the evidence does not answer the question, say so clearly. Return JSON: {"answer":"string","cited":["E1"]}.' },
             { role: 'user', content: `Question: ${question}\n\nWorkspace evidence:\n${context}` }
           ]
-        }),
-        signal: AbortSignal.timeout(25000)
-      });
+        })
+      }, 25000);
       if (!res.ok) return null;
       const data: any = await res.json();
       const raw = data?.choices?.[0]?.message?.content;
@@ -318,7 +318,8 @@ export class AssistantService {
     await this.access(orgId, user.id, true);
     const row = await this.db.assistantAction.findFirst({ where: { id, organizationId: orgId } });
     if (!row) throw new NotFoundException('Assistant action not found');
-    if (row.status !== 'PENDING') throw new BadRequestException('Only pending actions can be approved');
+    const claimed = await this.db.assistantAction.updateMany({ where: { id, organizationId: orgId, status: 'PENDING' }, data: { status: 'EXECUTING', decidedById: user.id, decidedAt: new Date() } });
+    if (claimed.count === 0) throw new BadRequestException('Only pending actions can be approved');
     const payload: any = row.payload || {};
     try {
       let result: any;
@@ -356,8 +357,9 @@ export class AssistantService {
     await this.access(orgId, user.id, true);
     const row = await this.db.assistantAction.findFirst({ where: { id, organizationId: orgId } });
     if (!row) throw new NotFoundException('Assistant action not found');
-    if (row.status !== 'PENDING') throw new BadRequestException('Only pending actions can be rejected');
-    const updated = await this.db.assistantAction.update({ where: { id }, data: { status: 'REJECTED', decidedById: user.id, decidedAt: new Date() } });
+    const claimed = await this.db.assistantAction.updateMany({ where: { id, organizationId: orgId, status: 'PENDING' }, data: { status: 'REJECTED', decidedById: user.id, decidedAt: new Date() } });
+    if (claimed.count === 0) throw new BadRequestException('Only pending actions can be rejected');
+    const updated = await this.db.assistantAction.findUnique({ where: { id } });
     await this.audit(orgId, user.id, 'assistant.action.rejected', 'assistant_action', id, { actionType: row.actionType });
     return updated;
   }
@@ -366,25 +368,31 @@ export class AssistantService {
     await this.access(orgId, user.id, true);
     const row = await this.db.assistantAction.findFirst({ where: { id, organizationId: orgId } });
     if (!row) throw new NotFoundException('Assistant action not found');
-    if (row.status !== 'EXECUTED') throw new BadRequestException('Only executed actions can be undone');
+    const claimed = await this.db.assistantAction.updateMany({ where: { id, organizationId: orgId, status: 'EXECUTED' }, data: { status: 'UNDOING' } });
+    if (claimed.count === 0) throw new BadRequestException('Only executed actions can be undone');
     const payload: any = row.payload || {};
     const result: any = row.result || {};
     const before: any = result.before || {};
-    if (row.actionType === 'CREATE_ESCALATION') {
-      const escalationId = result.output?.id || result.data?.id;
-      if (escalationId) await this.db.portfolioEscalation.updateMany({ where: { id: escalationId, organizationId: orgId, status: { not: 'RESOLVED' } }, data: { status: 'RESOLVED', resolvedAt: new Date() } });
-    } else if (row.actionType === 'UPDATE_ESCALATION') {
-      if (!payload.escalationId || !before.status) throw new BadRequestException('This action has no saved previous state');
-      await this.health.updateEscalation(orgId, user, payload.escalationId, { status: before.status, assignedTo: before.assignedTo ?? undefined });
-    } else if (row.actionType === 'UPDATE_PROJECT_STATUS') {
-      if (!payload.projectId || !before.status) throw new BadRequestException('This action has no saved previous state');
-      await this.db.project.update({ where: { id: payload.projectId }, data: { status: before.status } });
-    } else {
-      throw new BadRequestException('This action cannot be undone');
+    try {
+      if (row.actionType === 'CREATE_ESCALATION') {
+        const escalationId = result.output?.id || result.data?.id;
+        if (escalationId) await this.db.portfolioEscalation.updateMany({ where: { id: escalationId, organizationId: orgId, status: { not: 'RESOLVED' } }, data: { status: 'RESOLVED', resolvedAt: new Date() } });
+      } else if (row.actionType === 'UPDATE_ESCALATION') {
+        if (!payload.escalationId || !before.status) throw new BadRequestException('This action has no saved previous state');
+        await this.health.updateEscalation(orgId, user, payload.escalationId, { status: before.status, assignedTo: before.assignedTo ?? undefined });
+      } else if (row.actionType === 'UPDATE_PROJECT_STATUS') {
+        if (!payload.projectId || !before.status) throw new BadRequestException('This action has no saved previous state');
+        await this.db.project.update({ where: { id: payload.projectId }, data: { status: before.status } });
+      } else {
+        throw new BadRequestException('This action cannot be undone');
+      }
+      const updated = await this.db.assistantAction.update({ where: { id }, data: { status: 'UNDONE', result: { ...result, undoneAt: new Date().toISOString() } as Prisma.InputJsonValue } });
+      await this.audit(orgId, user.id, 'assistant.action.undone', 'assistant_action', id, { actionType: row.actionType });
+      return updated;
+    } catch (error) {
+      await this.db.assistantAction.updateMany({ where: { id, status: 'UNDOING' }, data: { status: 'EXECUTED' } }).catch(() => undefined);
+      throw error;
     }
-    const updated = await this.db.assistantAction.update({ where: { id }, data: { status: 'UNDONE', result: { ...result, undoneAt: new Date().toISOString() } as Prisma.InputJsonValue } });
-    await this.audit(orgId, user.id, 'assistant.action.undone', 'assistant_action', id, { actionType: row.actionType });
-    return updated;
   }
 
   async evaluate(orgId: string, user: any) {

@@ -1,5 +1,8 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from './prisma.module';
+import { WorkspaceAccessService } from './common/workspace-access.service';
+import { CacheService } from './common/cache.service';
+import { Pagination, parsePagination } from './common/pagination';
 
 const DONE = ['done', 'closed', 'resolved', 'complete', 'completed', 'cancelled', 'canceled'];
 const BLOCKED = ['blocked', 'impeded', 'on hold', 'waiting', '阻塞'];
@@ -8,12 +11,9 @@ const DEFAULT_THRESHOLDS = { blockerSpike: 3, overdueSurge: 3, ageingBlockers: 3
 
 @Injectable()
 export class DeliveryHealthService {
-  constructor(private readonly db: PrismaService) {}
+  constructor(private readonly db: PrismaService, private readonly guard: WorkspaceAccessService, private readonly cache: CacheService) {}
   private async access(orgId: string, userId: string, write = false) {
-    const member = await this.db.membership.findUnique({ where: { organizationId_userId: { organizationId: orgId, userId } } });
-    if (!member) throw new NotFoundException('Workspace not found');
-    if (write && !['OWNER', 'ADMIN', 'MANAGER'].includes(member.role)) throw new ForbiddenException('Only workspace owners, admins, and managers can change delivery risks');
-    return member;
+    return this.guard.require(orgId, userId, write ? 'manage' : 'read', 'Only workspace owners, admins, and managers can change delivery risks');
   }
   private daysSince(value?: Date | null) { return value ? Math.max(0, Math.floor((Date.now() - new Date(value).getTime()) / dayMs)) : 0; }
   private isDone(status?: string | null) { return DONE.some(x => (status || '').toLowerCase().includes(x)); }
@@ -35,6 +35,9 @@ export class DeliveryHealthService {
 
   async overview(orgId: string, user: any) {
     await this.access(orgId, user.id);
+    return this.cache.getOrSet(orgId, 'delivery-health:overview', 20, () => this.buildOverview(orgId));
+  }
+  private async buildOverview(orgId: string) {
     const weekStart = new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth(), new Date().getUTCDate() - ((new Date().getUTCDay() + 6) % 7)));
     const weekEnd = new Date(weekStart.getTime() + 6 * dayMs);
     const todayStart = new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth(), new Date().getUTCDate()));
@@ -216,7 +219,15 @@ export class DeliveryHealthService {
     await this.db.auditEvent.create({ data: { organizationId: orgId, actorId: user.id, action: 'delivery.anomaly.unsnoozed', resource: 'anomaly_snooze', resourceId: id, metadata: { key: row.anomalyKey } } });
     return { success: true };
   }
-  async mitigations(orgId: string, user: any) { await this.access(orgId, user.id); return this.db.riskMitigation.findMany({ where: { organizationId: orgId }, orderBy: { createdAt: 'desc' }, take: 100 }); }
+  async mitigations(orgId: string, user: any, pagination: Pagination = parsePagination({})) {
+    await this.access(orgId, user.id);
+    const where = { organizationId: orgId };
+    const [rows, total] = await this.db.$transaction([
+      this.db.riskMitigation.findMany({ where, orderBy: { createdAt: 'desc' }, skip: pagination.skip, take: pagination.limit }),
+      this.db.riskMitigation.count({ where })
+    ]);
+    return { rows, total };
+  }
   async createMitigation(orgId: string, user: any, body: any) {
     await this.access(orgId, user.id, true);
     if (!body.title?.trim()) throw new BadRequestException('Title is required');
@@ -241,7 +252,15 @@ export class DeliveryHealthService {
     await this.db.auditEvent.create({ data: { organizationId: orgId, actorId: user.id, action: 'risk.mitigation.deleted', resource: 'risk_mitigation', resourceId: id } });
     return { success: true };
   }
-  async escalations(orgId: string, user: any) { await this.access(orgId, user.id); return this.db.portfolioEscalation.findMany({ where: { organizationId: orgId }, orderBy: { createdAt: 'desc' }, take: 100 }); }
+  async escalations(orgId: string, user: any, pagination: Pagination = parsePagination({})) {
+    await this.access(orgId, user.id);
+    const where = { organizationId: orgId };
+    const [rows, total] = await this.db.$transaction([
+      this.db.portfolioEscalation.findMany({ where, orderBy: { createdAt: 'desc' }, skip: pagination.skip, take: pagination.limit }),
+      this.db.portfolioEscalation.count({ where })
+    ]);
+    return { rows, total };
+  }
   async createEscalation(orgId: string, user: any, body: any) {
     await this.access(orgId, user.id, true);
     if (!body.projectId || !body.title?.trim()) throw new BadRequestException('Project and escalation title are required');

@@ -1,9 +1,11 @@
 import { Injectable } from '@nestjs/common';
+import { ExternalHttpService } from './common/external-http.service';
 
 export type EmailResult = { sent: boolean; id?: string; reason?: string };
 
 @Injectable()
 export class EmailService {
+  constructor(private readonly http: ExternalHttpService) {}
   private config() {
     const apiKey = process.env.EMAIL_API_KEY || '';
     const base = (process.env.EMAIL_API_BASE_URL || 'https://api.resend.com').replace(/\/$/, '');
@@ -18,15 +20,14 @@ export class EmailService {
     if (!apiKey) return { sent: false, reason: 'EMAIL_API_KEY is not configured' };
     if (!to.length) return { sent: false, reason: 'No recipients' };
     try {
-      const res = await fetch(`${base}/emails`, {
+      const res = await this.http.fetch('email-provider', `${base}/emails`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
         body: JSON.stringify({
           from, to, subject, text, html,
           ...(attachments?.length ? { attachments: attachments.map(a => ({ filename: a.filename, content: Buffer.from(a.content, 'utf8').toString('base64') })) } : {})
-        }),
-        signal: AbortSignal.timeout(15000)
-      });
+        })
+      }, 15000);
       const data: any = await res.json().catch(() => ({}));
       if (!res.ok) return { sent: false, reason: String(data.message || data.error || ('Email provider returned HTTP ' + res.status)).slice(0, 200) };
       return { sent: true, id: data.id };

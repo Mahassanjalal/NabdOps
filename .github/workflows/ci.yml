@@ -1,0 +1,72 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-verify:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: signeva
+          POSTGRES_PASSWORD: signeva_test_password
+          POSTGRES_DB: signeva_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U signeva -d signeva_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      DATABASE_URL: postgresql://signeva:signeva_test_password@localhost:5432/signeva_test?schema=public
+      NODE_ENV: test
+      API_PORT: 3001
+      API_PUBLIC_URL: http://localhost:3001
+      APP_PUBLIC_URL: http://localhost:4200
+      JWT_ACCESS_SECRET: ci-access-secret-change-me-0123456789abcdef
+      JWT_REFRESH_SECRET: ci-refresh-secret-change-me-0123456789abcdef
+      INTEGRATION_ENCRYPTION_KEY: '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef'
+      E2E_OWNER_EMAIL: owner@acme.demo
+      E2E_OWNER_PASSWORD: Password123!
+      E2E_MEMBER_EMAIL: dev@acme.demo
+      E2E_MEMBER_PASSWORD: Password123!
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.6.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @signeva/api prisma:generate
+      - run: pnpm --filter @signeva/api prisma:migrate:deploy
+      - name: Seed test data
+        run: cd apps/api && node prisma/seed.mjs
+      - run: pnpm --filter @signeva/api build
+      - run: pnpm --filter @signeva/web build
+      - run: node scripts/precompress.mjs apps/web/dist/signeva-web
+      - name: Start API
+        run: |
+          node apps/api/dist/main.js > api.log 2>&1 &
+          for i in $(seq 1 30); do curl -fsS http://localhost:3001/api/health && break; sleep 1; done
+          curl -fsS http://localhost:3001/api/health
+      - name: API integration checks
+        run: node scripts/verify-api.mjs
+      - name: Dependency audit (critical only)
+        run: pnpm audit --prod --audit-level critical
+      - name: Show API log on failure
+        if: failure()
+        run: tail -100 api.log || true

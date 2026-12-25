@@ -7,6 +7,8 @@ import { TeamCapacityService } from './team-capacity.service';
 import { CreateReportScheduleDto, CreateReportViewDto, UpdateReportScheduleDto, UpdateReportViewDto } from './reports.dto';
 import { EmailService } from './email.service';
 import { renderReportPdf, ReportBlock } from './pdf-report';
+import { WorkspaceAccessService } from './common/workspace-access.service';
+import { JobLockService } from './common/job-lock.service';
 
 @Injectable()
 export class ReportsService implements OnModuleInit, OnModuleDestroy {
@@ -15,7 +17,9 @@ export class ReportsService implements OnModuleInit, OnModuleDestroy {
     private readonly db: PrismaService,
     private readonly health: DeliveryHealthService,
     private readonly capacity: TeamCapacityService,
-    private readonly email: EmailService
+    private readonly email: EmailService,
+    private readonly guard: WorkspaceAccessService,
+    private readonly locks: JobLockService
   ) {}
 
   onModuleInit() {
@@ -26,10 +30,7 @@ export class ReportsService implements OnModuleInit, OnModuleDestroy {
   onModuleDestroy() { if (this.timer) clearInterval(this.timer); }
 
   private async access(orgId: string, userId: string, write = false) {
-    const member = await this.db.membership.findUnique({ where: { organizationId_userId: { organizationId: orgId, userId } } });
-    if (!member) throw new NotFoundException('Workspace not found');
-    if (write && !['OWNER', 'ADMIN', 'MANAGER'].includes(member.role)) throw new ForbiddenException('Only workspace owners, admins, and managers can change reports');
-    return member;
+    return this.guard.require(orgId, userId, write ? 'manage' : 'read', 'Only workspace owners, admins, and managers can change reports');
   }
 
   private audit(organizationId: string, actorId: string, action: string, resource: string, resourceId: string, metadata?: any) {
@@ -370,11 +371,17 @@ export class ReportsService implements OnModuleInit, OnModuleDestroy {
 
   async processDueSchedules() {
     const due = await this.db.reportSchedule.findMany({ where: { enabled: true, nextRunAt: { lte: new Date() } }, take: 20, orderBy: { nextRunAt: 'asc' } });
+    let processed = 0;
     for (const schedule of due) {
-      const run = await this.executeSchedule(schedule);
-      await this.db.reportSchedule.update({ where: { id: schedule.id }, data: { lastRunAt: run.completedAt || new Date(), nextRunAt: this.nextRun(schedule.frequency, new Date()) } });
+      try {
+        await this.locks.withLock(`report-schedule:${schedule.id}`, 10 * 60 * 1000, async () => {
+          const run = await this.executeSchedule(schedule);
+          await this.db.reportSchedule.update({ where: { id: schedule.id }, data: { lastRunAt: run.completedAt || new Date(), nextRunAt: this.nextRun(schedule.frequency, new Date()) } });
+          processed++;
+        });
+      } catch { /* another instance owns the lease, or this run failed and was recorded */ }
     }
-    return { processed: due.length };
+    return { processed };
   }
 
   async createSchedule(orgId: string, user: any, dto: CreateReportScheduleDto) {

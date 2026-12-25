@@ -3,17 +3,23 @@ import { createCipheriv, createDecipheriv, randomBytes } from 'crypto';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from './prisma.module';
 import { EmailService } from './email.service';
+import { WorkspaceAccessService, WorkspacePermission } from './common/workspace-access.service';
+import { assertPublicHttpsUrl } from './common/outbound-url';
+import { Pagination, parsePagination } from './common/pagination';
 import { CreateOrganizationDto, InviteMemberDto, UpdateMemberDto, UpdateSsoDto } from './organizations.dto';
 type Actor = { id: string; email: string; displayName: string };
 @Injectable()
 export class OrganizationsService {
-  constructor(private db: PrismaService, private email: EmailService) {}
+  constructor(private db: PrismaService, private email: EmailService, private guard: WorkspaceAccessService) {}
   private slug(value: string) { return (value.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,48)||'workspace')+'-'+randomBytes(3).toString('hex'); }
+  private permissionFor(roles: string[]): WorkspacePermission {
+    if (roles.includes('MEMBER')) return 'read';
+    if (roles.includes('MANAGER')) return 'manage';
+    if (roles.includes('ADMIN')) return 'admin';
+    return 'owner';
+  }
   private async access(orgId: string, userId: string, roles: string[] = ['OWNER','ADMIN','MANAGER']) {
-    const m = await this.db.membership.findUnique({where:{organizationId_userId:{organizationId:orgId,userId}}});
-    if (!m) throw new NotFoundException('Workspace not found');
-    if (!roles.includes(m.role)) throw new ForbiddenException('Insufficient workspace permissions');
-    return m;
+    return this.guard.require(orgId, userId, this.permissionFor(roles), 'Insufficient workspace permissions');
   }
   async list(actor: Actor) {
     const rows = await this.db.membership.findMany({where:{userId:actor.id},include:{organization:true},orderBy:{joinedAt:'asc'}});
@@ -61,13 +67,16 @@ export class OrganizationsService {
     await this.audit(id,actor.id,'organization.updated','organization',id);
     return result;
   }
-  async members(actor: Actor,id: string) {
+  async members(actor: Actor,id: string, pagination: Pagination = parsePagination({})) {
     await this.access(id,actor.id,['OWNER','ADMIN','MANAGER','ANALYST','MEMBER']);
-    const rows=await this.db.membership.findMany({where:{organizationId:id},include:{user:{select:{id:true,email:true,displayName:true,isActive:true,createdAt:true}}},orderBy:{joinedAt:'asc'}});
-    return rows.map(m=>({id:m.id,role:m.role,title:m.title,joinedAt:m.joinedAt,user:m.user}));
+    const where = { organizationId: id };
+    const [rows, total] = await this.db.$transaction([
+      this.db.membership.findMany({where,include:{user:{select:{id:true,email:true,displayName:true,isActive:true,createdAt:true}}},orderBy:{joinedAt:'asc'},skip:pagination.skip,take:pagination.limit}),
+      this.db.membership.count({ where })
+    ]);
+    return { rows: rows.map(m=>({id:m.id,role:m.role,title:m.title,joinedAt:m.joinedAt,user:m.user})), total };
   }
   async invite(actor: Actor,id: string,dto: InviteMemberDto) {
-    await this.access(id,actor.id,['OWNER','ADMIN','MANAGER']);
     const actorRole=await this.access(id,actor.id,['OWNER','ADMIN','MANAGER']);
     if(actorRole.role==='MANAGER' && ['ADMIN','MANAGER'].includes(dto.role)) throw new ForbiddenException('Managers may invite only analysts and members');
     const email=dto.email.trim().toLowerCase();
@@ -142,7 +151,7 @@ export class OrganizationsService {
       const samlIssuer = dto.samlIssuer === undefined ? org.samlIssuer : dto.samlIssuer.trim();
       const samlCertificate = dto.samlCertificate === undefined ? org.samlCertificate : this.normalizeCertificate(dto.samlCertificate);
       const enabled = dto.enabled ?? org.ssoEnabled;
-      if (entryPoint) { let u: URL; try { u = new URL(entryPoint); } catch { throw new BadRequestException('Enter a valid SAML sign-in URL'); } if (u.protocol !== 'https:') throw new BadRequestException('The SAML sign-in URL must use HTTPS'); }
+      if (entryPoint) { try { assertPublicHttpsUrl(entryPoint, 'SAML sign-in URL'); } catch (e: any) { throw new BadRequestException(e?.message || 'Enter a valid SAML sign-in URL'); } }
       if (samlCertificate && !/^[A-Za-z0-9+/=\s-]+$/.test(samlCertificate.replace(/-----[A-Z ]+-----/g, ''))) throw new BadRequestException('Enter a valid X.509 certificate');
       if (enabled && (!entryPoint || !samlIssuer || !samlCertificate)) throw new BadRequestException('SAML sign-in URL, IdP issuer and X.509 certificate are required to enable SAML SSO');
       const result = await this.db.organization.update({ where: { id }, data: { ssoProvider: 'SAML', samlEntryPoint: entryPoint || null, samlIssuer: samlIssuer || null, samlCertificate: samlCertificate || null, ssoEnabled: enabled } });
@@ -172,26 +181,32 @@ export class OrganizationsService {
     return ['-----BEGIN CERTIFICATE-----', ...lines, '-----END CERTIFICATE-----'].join('\n');
   }
   private validIssuer(value: string) {
-    let url: URL;
-    try { url = new URL(value.trim()); } catch { throw new BadRequestException('Enter a valid SSO issuer URL'); }
-    if (url.protocol !== 'https:' || url.username || url.password) throw new BadRequestException('SSO issuer URL must use HTTPS without credentials');
-    return url.toString().replace(/\/$/, '');
+    try {
+      return assertPublicHttpsUrl(value, 'SSO issuer URL').toString().replace(/\/$/, '');
+    } catch (e: any) {
+      throw new BadRequestException(e?.message || 'Enter a valid SSO issuer URL');
+    }
   }
-  async auditEvents(actor: Actor, id: string, query: { format?: string; from?: string; to?: string; action?: string }) {
+  async auditEvents(actor: Actor, id: string, query: { format?: string; from?: string; to?: string; action?: string; page?: string; limit?: string }) {
     await this.access(id, actor.id, ['OWNER', 'ADMIN']);
     const where: any = { organizationId: id };
     if (query.action?.trim()) where.action = { contains: query.action.trim(), mode: 'insensitive' };
     if (query.from && !Number.isNaN(Date.parse(query.from))) where.createdAt = { ...(where.createdAt || {}), gte: new Date(query.from) };
     if (query.to && !Number.isNaN(Date.parse(query.to))) where.createdAt = { ...(where.createdAt || {}), lte: new Date(query.to) };
-    const rows = await this.db.auditEvent.findMany({ where, include: { actor: { select: { email: true, displayName: true } } }, orderBy: { createdAt: 'desc' }, take: 1000 });
     if ((query.format || '').toLowerCase() === 'csv') {
+      const rows = await this.db.auditEvent.findMany({ where, include: { actor: { select: { email: true, displayName: true } } }, orderBy: { createdAt: 'desc' }, take: 5000 });
       const cell = (v: any) => { if (v === null || v === undefined) return ''; const t = v instanceof Date ? v.toISOString() : typeof v === 'object' ? JSON.stringify(v) : String(v); return /[",\n\r]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; };
       const lines: any[][] = [['Created at', 'Actor email', 'Actor name', 'Action', 'Resource', 'Resource ID', 'Metadata']];
       for (const r of rows) lines.push([r.createdAt, r.actor?.email || '', r.actor?.displayName || '', r.action, r.resource, r.resourceId || '', r.metadata]);
       const stamp = new Date().toISOString().slice(0, 10);
       return { filename: `signeva-audit-${stamp}.csv`, mimeType: 'text/csv; charset=utf-8', content: lines.map(line => line.map(cell).join(',')).join('\r\n') };
     }
-    return { count: rows.length, events: rows };
+    const pagination = parsePagination(query, 50, 200);
+    const [rows, total] = await this.db.$transaction([
+      this.db.auditEvent.findMany({ where, include: { actor: { select: { email: true, displayName: true } } }, orderBy: { createdAt: 'desc' }, skip: pagination.skip, take: pagination.limit }),
+      this.db.auditEvent.count({ where })
+    ]);
+    return { count: total, events: rows, page: pagination.page, limit: pagination.limit, totalPages: Math.max(0, Math.ceil(total / pagination.limit)) };
   }
   private audit(organizationId:string,actorId:string,action:string,resource:string,resourceId?:string,metadata?:Prisma.InputJsonValue) {
     return this.db.auditEvent.create({data:{organizationId,actorId,action,resource,resourceId,metadata}});

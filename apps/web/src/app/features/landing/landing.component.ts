@@ -2,6 +2,7 @@ import { Component, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { Router, RouterLink } from '@angular/router';
 import { I18nService } from '../../core/i18n/i18n.service';
+import { AuthSessionService } from '../../core/auth/auth-session.service';
 
 @Component({
   selector: 'signeva-landing',
@@ -13,6 +14,7 @@ import { I18nService } from '../../core/i18n/i18n.service';
 export class LandingComponent {
   i18n = inject(I18nService);
   router = inject(Router);
+  session = inject(AuthSessionService);
   features = [
     { icon: '▦', title: 'Live portfolio', desc: 'Track every initiative, milestone and owner in one connected view.' },
     { icon: '◉', title: 'Delivery health', desc: 'Transparent confidence scores derived from real work items, blockers and dependencies.' },
@@ -28,7 +30,6 @@ export class LandingComponent {
     { value: '∞', label: 'Workspaces' }
   ];
   goWorkspace() {
-    const token = sessionStorage.getItem('signeva.accessToken');
-    this.router.navigateByUrl(token ? '/workspace' : '/register');
+    this.session.ensureLoaded().then(user => this.router.navigateByUrl(user ? '/workspace' : '/register'));
   }
 }

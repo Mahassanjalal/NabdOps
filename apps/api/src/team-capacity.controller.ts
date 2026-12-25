@@ -1,7 +1,7 @@
 import { Body, Controller, Delete, Get, Param, Patch, Post, Query, Req, UseGuards } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
 import { TeamCapacityService } from './team-capacity.service';
-import { CreateAllocationRequestDto, CreateCapacityAllocationDto, CreateSprintDto, SetSprintCommitmentDto, UpdateCapacityAllocationDto, UpdateSprintDto, UpsertCapacityProfileDto } from './team-capacity.dto';
+import { AllocationDecisionDto, AskWhatIfDto, CapacityWhatIfDto, CreateAllocationRequestDto, CreateCapacityAllocationDto, CreateHolidayDto, CreatePtoDto, CreateSprintDto, ImportHolidaysDto, SetSprintCommitmentDto, UpdateCapacityAllocationDto, UpdatePtoDto, UpdateSprintDto, UpsertCapacityProfileDto } from './team-capacity.dto';
 @Controller('organizations/:orgId/capacity')
 @UseGuards(AuthGuard('jwt'))
 export class TeamCapacityController {
@@ -24,28 +24,28 @@ export class TeamCapacityController {
   @Get('pto') listPto(@Param('orgId') orgId: string, @Req() req: any, @Query('from') from?: string, @Query('to') to?: string) {
     return this.service.listPto(orgId, req.user, from, to);
   }
-  @Post('pto') createPto(@Param('orgId') orgId: string, @Req() req: any, @Body() body: any) {
+  @Post('pto') createPto(@Param('orgId') orgId: string, @Req() req: any, @Body() body: CreatePtoDto) {
     return this.service.createPto(orgId, req.user, body);
   }
-  @Patch('pto/:id') updatePto(@Param('orgId') orgId: string, @Param('id') id: string, @Req() req: any, @Body() body: any) {
+  @Patch('pto/:id') updatePto(@Param('orgId') orgId: string, @Param('id') id: string, @Req() req: any, @Body() body: UpdatePtoDto) {
     return this.service.updatePto(orgId, req.user, id, body);
   }
   @Delete('pto/:id') removePto(@Param('orgId') orgId: string, @Param('id') id: string, @Req() req: any) {
     return this.service.removePto(orgId, req.user, id);
   }
-  @Post('what-if') whatIf(@Param('orgId') orgId: string, @Req() req: any, @Body() body: any) {
+  @Post('what-if') whatIf(@Param('orgId') orgId: string, @Req() req: any, @Body() body: CapacityWhatIfDto) {
     return this.service.whatIf(orgId, req.user, body);
   }
-  @Post('what-if/ask') askWhatIf(@Param('orgId') orgId: string, @Req() req: any, @Body() body: any) {
+  @Post('what-if/ask') askWhatIf(@Param('orgId') orgId: string, @Req() req: any, @Body() body: AskWhatIfDto) {
     return this.service.askWhatIf(orgId, req.user, body);
   }
   @Get('holidays') listHolidays(@Param('orgId') orgId: string, @Req() req: any, @Query('from') from?: string, @Query('to') to?: string) {
     return this.service.listHolidays(orgId, req.user, from, to);
   }
-  @Post('holidays') createHoliday(@Param('orgId') orgId: string, @Req() req: any, @Body() body: any) {
+  @Post('holidays') createHoliday(@Param('orgId') orgId: string, @Req() req: any, @Body() body: CreateHolidayDto) {
     return this.service.createHoliday(orgId, req.user, body);
   }
-  @Post('holidays/import') importHolidays(@Param('orgId') orgId: string, @Req() req: any, @Body() body: any) {
+  @Post('holidays/import') importHolidays(@Param('orgId') orgId: string, @Req() req: any, @Body() body: ImportHolidaysDto) {
     return this.service.importHolidays(orgId, req.user, body);
   }
   @Delete('holidays/:id') removeHoliday(@Param('orgId') orgId: string, @Param('id') id: string, @Req() req: any) {
@@ -75,7 +75,7 @@ export class TeamCapacityController {
   @Post('allocation-requests') createAllocationRequest(@Param('orgId') orgId: string, @Req() req: any, @Body() body: CreateAllocationRequestDto) {
     return this.service.createAllocationRequest(orgId, req.user, body);
   }
-  @Post('allocation-requests/:id/decision') decideAllocationRequest(@Param('orgId') orgId: string, @Param('id') id: string, @Req() req: any, @Body() body: any) {
+  @Post('allocation-requests/:id/decision') decideAllocationRequest(@Param('orgId') orgId: string, @Param('id') id: string, @Req() req: any, @Body() body: AllocationDecisionDto) {
     return this.service.decideAllocationRequest(orgId, req.user, id, body);
   }
   @Post('allocation-requests/:id/cancel') cancelAllocationRequest(@Param('orgId') orgId: string, @Param('id') id: string, @Req() req: any) {

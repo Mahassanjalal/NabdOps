@@ -186,6 +186,7 @@ model Project {
   allocationRequests AllocationRequest[]
   @@unique([organizationId, key])
   @@index([organizationId, status])
+  @@index([organizationId, updatedAt])
   @@index([ownerId])
   healthSnapshots ProjectHealthSnapshot[]
 }
@@ -301,6 +302,7 @@ model ExternalWorkItem {
  @@unique([connectionId,externalId])
  @@index([organizationId,status])
  @@index([organizationId,sourceUpdatedAt])
+ @@index([organizationId,connectionId,sourceUpdatedAt])
  @@index([connectionId,projectKey])
 }
 model IntegrationSyncRun {
@@ -333,6 +335,7 @@ model PortfolioEscalation {
   updatedAt DateTime @updatedAt
   resolvedAt DateTime?
   @@index([organizationId, status])
+  @@index([organizationId, createdAt])
   @@index([projectId, createdAt])
 }
 
@@ -583,6 +586,7 @@ model RiskMitigation {
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   createdBy User @relation("RiskMitigationCreator", fields: [createdById], references: [id], onDelete: Restrict)
   @@index([organizationId, status])
+  @@index([organizationId, createdAt])
   @@index([organizationId, projectId])
 }
 
@@ -623,4 +627,28 @@ model StakeholderShareLink {
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   createdBy User @relation(fields: [createdById], references: [id], onDelete: Restrict)
   @@index([organizationId, createdAt])
+}
+
+model IdempotencyKey {
+  id             String   @id @default(cuid())
+  scopeKey       String   @unique
+  userId         String
+  method         String
+  path           String
+  requestHash    String
+  status         String   @default("IN_PROGRESS")
+  responseStatus Int?
+  responseBody   Json?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+  expiresAt      DateTime
+  @@index([expiresAt])
+}
+
+model JobLock {
+  key         String   @id
+  owner       String
+  lockedUntil DateTime
+  updatedAt   DateTime @updatedAt
+  @@index([lockedUntil])
 }

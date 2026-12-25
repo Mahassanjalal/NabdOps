@@ -5,6 +5,7 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { OrganizationsService } from '../../core/services/organizations.service';
 import { ReportsService } from '../../core/services/reports.service';
 import { I18nService } from '../../core/i18n/i18n.service';
+import { AuthSessionService } from '../../core/auth/auth-session.service';
 @Component({selector:'signeva-workspace-page',standalone:true,imports:[CommonModule,FormsModule],templateUrl:'./workspace-page.component.html'})
 export class WorkspacePageComponent implements OnInit {
   orgs=inject(OrganizationsService);reports=inject(ReportsService);i18n=inject(I18nService);route=inject(ActivatedRoute);router=inject(Router);page='overview';
@@ -13,7 +14,8 @@ export class WorkspacePageComponent implements OnInit {
   inviteEmail='';inviteRole='MEMBER';search='';roles=['ADMIN','MANAGER','ANALYST','MEMBER'];
   orgForm:any={name:'',description:'',industry:'',size:'',website:'',timezone:'Asia/Riyadh',allowedDomainsText:''};
   ssoForm:any={provider:'OIDC',issuerUrl:'',clientId:'',clientSecret:'',samlEntryPoint:'',samlIssuer:'',samlCertificate:'',enabled:false};
-  firstName=(sessionStorage.getItem('signeva.displayName')||'there').split(' ')[0];
+  private session=inject(AuthSessionService);
+  get firstName(){return ((this.session.user()?.displayName||'there').split(' ')[0]);}
   private sync=effect(()=>{const org=this.orgs.active();if(org){if(this.page==='team')this.loadMembers(org.id);if(this.page==='organization')this.openOrganization(org);if(this.page==='overview'&&!this.exec())this.loadOverview(org.id);}});
   ngOnInit(){this.route.data.subscribe(d=>{this.page=d['page']||'overview';const org=this.orgs.active();if(org){if(this.page==='team')this.loadMembers(org.id);if(this.page==='organization')this.openOrganization(org);if(this.page==='overview'&&!this.exec())this.loadOverview(org.id);}});}
   loadOverview(id:string){this.loading.set(true);this.error.set('');this.reports.executive(id).subscribe({next:d=>{this.exec.set(d);this.loading.set(false);},error:e=>{this.error.set(e.error?.message||'Unable to load workspace overview');this.loading.set(false);}});}

@@ -14,7 +14,7 @@
   <div *ngIf="error()" class="rounded-xl bg-rose-50 p-3 text-sm text-rose-700">{{error()}}</div>
   <div *ngIf="notice()" class="rounded-xl bg-emerald-50 p-3 text-sm text-emerald-700">{{notice()}}</div>
   <div *ngIf="data()?.dataFreshness?.staleCount" class="rounded-xl bg-amber-50 p-3 text-xs text-amber-800"><b>Data freshness warning:</b> {{data().dataFreshness.staleCount}} source(s) older than {{data().dataFreshness.thresholdHours}}h — {{data().dataFreshness.staleSources.join(', ')}}. PDF snapshots and scheduled runs are blocked unless you include stale data.</div>
-  <div *ngIf="loading()" class="rounded-2xl border bg-[color:var(--color-card)] p-8 text-center text-sm text-[color:var(--color-muted-foreground)]">{{ i18n.t('reports.loading') }}</div>
+  <div *ngIf="loading()" class="space-y-4"><div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-5"><div class="skeleton h-28"></div><div class="skeleton h-28"></div><div class="skeleton h-28"></div><div class="skeleton h-28"></div><div class="skeleton h-28"></div></div><div class="skeleton h-72 w-full"></div></div>
   <ng-container *ngIf="data() as d">
     <div class="flex flex-wrap gap-2 rounded-2xl border bg-[color:var(--color-card)] p-2">
       <button *ngFor="let s of sections" (click)="setSection(s.key)" class="rounded-xl px-4 py-2 text-sm font-semibold" [ngClass]="section()===s.key?'bg-[color:var(--color-primary)] text-white':'text-[color:var(--color-muted-foreground)] hover:bg-[color:var(--color-muted)]'">{{ i18n.t('reports.'+s.key) }}</button>

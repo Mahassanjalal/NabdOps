@@ -1,6 +1,7 @@
 <div class="min-h-screen bg-[color:var(--color-background)] text-[color:var(--color-foreground)]">
   <!-- Sidebar -->
-  <aside class="nab-sidebar fixed inset-y-0 left-0 z-30 hidden w-[260px] flex-col border-r border-[color:var(--color-border)] bg-[color:var(--color-card)]/80 backdrop-blur-xl lg:flex">
+  <div *ngIf="mobileNav()" class="fixed inset-0 z-30 bg-black/40 backdrop-blur-sm lg:hidden" (click)="mobileNav.set(false)"></div>
+  <aside [class.open]="mobileNav()" class="nab-sidebar fixed inset-y-0 left-0 z-40 flex w-[260px] flex-col border-r border-[color:var(--color-border)] bg-[color:var(--color-card)]/95 backdrop-blur-xl">
     <!-- Brand -->
     <div class="flex h-[72px] items-center gap-3 px-6">
       <div class="grid h-10 w-10 place-items-center rounded-xl bg-gradient-to-br from-[color:var(--color-primary)] to-indigo-400 text-lg font-black text-white shadow-lg shadow-indigo-500/30">N</div>
@@ -33,14 +34,14 @@
     <!-- Nav -->
     <nav class="mt-6 flex-1 space-y-1 overflow-y-auto px-3 pb-4">
       <div class="px-3 pb-2 text-[10px] font-bold uppercase tracking-widest text-[color:var(--color-muted-foreground)]">{{ i18n.t('nav.workspace') }}</div>
-      <a *ngFor="let item of primary" [routerLink]="item.path" routerLinkActive="nav-active" [routerLinkActiveOptions]="{exact:item.path==='/workspace'}"
+      <a *ngFor="let item of primary" [routerLink]="item.path" routerLinkActive="nav-active" [routerLinkActiveOptions]="{exact:item.path==='/workspace'}" (click)="mobileNav.set(false)"
          class="group relative flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-[color:var(--color-muted-foreground)] transition hover:bg-[color:var(--color-muted)] hover:text-[color:var(--color-foreground)]">
         <span class="grid h-7 w-7 place-items-center rounded-lg bg-[color:var(--color-muted)] text-sm transition group-hover:bg-[color:var(--color-accent)] group-hover:text-[color:var(--color-accent-foreground)]">{{item.icon}}</span>
         <span>{{ i18n.t('nav.'+item.key) }}</span>
       </a>
 
       <div class="px-3 pb-2 pt-6 text-[10px] font-bold uppercase tracking-widest text-[color:var(--color-muted-foreground)]">{{ i18n.t('nav.manage') }}</div>
-      <a *ngFor="let item of manage" [routerLink]="item.path" routerLinkActive="nav-active"
+      <a *ngFor="let item of manage" [routerLink]="item.path" routerLinkActive="nav-active" (click)="mobileNav.set(false)"
          class="group relative flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-[color:var(--color-muted-foreground)] transition hover:bg-[color:var(--color-muted)] hover:text-[color:var(--color-foreground)]">
         <span class="grid h-7 w-7 place-items-center rounded-lg bg-[color:var(--color-muted)] text-sm transition group-hover:bg-[color:var(--color-accent)] group-hover:text-[color:var(--color-accent-foreground)]">{{item.icon}}</span>
         <span>{{ i18n.t('nav.'+item.key) }}</span>
@@ -67,9 +68,12 @@
   <!-- Main -->
   <div class="nab-main lg:pl-[260px]">
     <header class="sticky top-0 z-20 flex h-[72px] items-center justify-between border-b border-[color:var(--color-border)] bg-[color:var(--color-background)]/75 px-5 backdrop-blur-xl md:px-8">
-      <div>
-        <div class="text-xs text-[color:var(--color-muted-foreground)]">Signeva / {{pageTitle}}</div>
-        <div class="text-sm font-semibold">{{orgs.active()?.name || 'Your workspace'}}</div>
+      <div class="flex items-center gap-3">
+        <button type="button" class="rounded-xl border border-[color:var(--color-border)] bg-[color:var(--color-card)] px-3 py-2 text-sm lg:hidden" (click)="mobileNav.set(true)" aria-label="Open navigation">☰</button>
+        <div>
+          <div class="text-xs text-[color:var(--color-muted-foreground)]">Signeva / {{pageTitle}}</div>
+          <div class="text-sm font-semibold">{{orgs.active()?.name || 'Your workspace'}}</div>
+        </div>
       </div>
       <div class="flex items-center gap-2">
         <button (click)="i18n.toggle()" class="rounded-xl border border-[color:var(--color-border)] bg-[color:var(--color-card)] px-3 py-2 text-xs font-semibold transition hover:bg-[color:var(--color-muted)]">{{ i18n.t('lang.switch') }}</button>

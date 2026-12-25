@@ -81,7 +81,19 @@ The `screenshots/` folder contains captures of the running application.
 6. Seed demo data (optional): `pnpm --filter @signeva/api prisma:seed`.
 7. Start both apps: `pnpm dev`.
 
-The API is served under `/api`; health check: `/api/health`.
+The API is served under `/api` on port 3001 by default; health check: `/api/health`. Browser sessions use HttpOnly cookies with a double-submit CSRF token. API scripts may still use Bearer tokens.
+
+Run the critical API verification against a disposable backend with `pnpm verify:api` (or `node scripts/verify-api.mjs`). Build the web app and precompress Brotli/gzip assets with `pnpm --filter @signeva/web build && pnpm --filter @signeva/web precompress`.
+
+Production hardening details are in [the engineering audit](docs/engineering-audit.md), [the hardening report](docs/production-hardening-report.md) and [deployment profiles](docs/deployment-profiles.md). Container and proxy examples are under `deploy/`.
+
+## Production hardening
+
+- Argon2id passwords with on-login migration from legacy bcrypt hashes.
+- HttpOnly, SameSite cookies plus CSRF protection; no auth tokens in browser storage.
+- Central RBAC policy, input validation, SSRF checks, Helmet headers, strict CORS, rate limits and idempotency keys.
+- Organization-scoped caching with optional Redis, pagination, batched integration sync, JSON logs with trace ids, circuit breakers and p50/p95/p99 metrics at `/api/metrics`.
+- Database job leases prevent duplicate scheduled syncs/report runs across instances.
 
 ## Current implementation boundaries
 
