@@ -4,7 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { OrganizationsService } from '../../core/services/organizations.service';
 import { ProjectsService } from '../../core/services/projects.service';
 import { I18nService } from '../../core/i18n/i18n.service';
-@Component({selector:'nabops-projects-page',standalone:true,imports:[CommonModule,FormsModule],templateUrl:'./projects-page.component.html'})
+@Component({selector:'signeva-projects-page',standalone:true,imports:[CommonModule,FormsModule],templateUrl:'./projects-page.component.html'})
 export class ProjectsPageComponent implements OnInit {
  orgs=inject(OrganizationsService);api=inject(ProjectsService);i18n=inject(I18nService);projects=signal<any[]>([]);loading=signal(false);modal=signal(false);selected=signal<any|null>(null);error=signal('');
  search='';statusFilter='ALL';form:any={name:'',description:'',priority:'MEDIUM',status:'PLANNING',startDate:'',targetDate:''};milestoneForm:any={name:'',description:'',dueDate:''};

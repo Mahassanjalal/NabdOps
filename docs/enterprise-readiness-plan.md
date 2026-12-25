@@ -4,7 +4,7 @@
 **Status:** Implemented; builds verified. SSO and migration need a PostgreSQL database and a real OIDC provider to verify runtime behavior.
 
 ## Goal
-Make NabdOps usable in Arabic and English with right-to-left layout, and add core tenant security controls: domain-restricted invitations, single sign-on, audit export and deployment profiles.
+Make Signeva usable in Arabic and English with right-to-left layout, and add core tenant security controls: domain-restricted invitations, single sign-on, audit export and deployment profiles.
 
 ## Milestones
 1. **Arabic/English language switch** — shared `I18nService` stores the language choice, switches `lang` and `dir` on the document, and translates the workspace shell, authentication screens, overview, reports, assistant, organization settings, team headings, and the core labels of Projects, Delivery Health, Team Capacity and Integrations. Complete.
@@ -27,7 +27,7 @@ Make NabdOps usable in Arabic and English with right-to-left layout, and add cor
 ## SSO setup steps
 1. Create an OIDC application with the identity provider.
 2. Set the redirect URI to `API_PUBLIC_URL/api/auth/sso/callback`.
-3. In NabdOps Organization settings, enter the issuer URL, client ID and client secret, then enable SSO.
+3. In Signeva Organization settings, enter the issuer URL, client ID and client secret, then enable SSO.
 4. Set `API_PUBLIC_URL` and `APP_PUBLIC_URL` in the API environment.
 5. Users sign in from the login page with the workspace slug shown in SSO settings.
 6. Optionally set allowed invitation email domains to restrict which email domains can join.

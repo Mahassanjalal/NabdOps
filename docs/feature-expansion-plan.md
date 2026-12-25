@@ -1,12 +1,12 @@
-# NabdOps feature expansion plan
+# Signeva feature expansion plan
 
-**Status:** Draft plan for review. Built from a fresh read of the NabdOps codebase and a 2026 market scan of Jira, Azure DevOps, Linear, Asana, monday.com, ClickUp, Smartsheet, Wrike, Planview, Targetprocess, Shortcut and others.
+**Status:** Draft plan for review. Built from a fresh read of the Signeva codebase and a 2026 market scan of Jira, Azure DevOps, Linear, Asana, monday.com, ClickUp, Smartsheet, Wrike, Planview, Targetprocess, Shortcut and others.
 
-**Goal:** Move NabdOps from "live dashboards over delivery data" to "explainable delivery intelligence" that larger tools do not offer in one place at a mid-market price.
+**Goal:** Move Signeva from "live dashboards over delivery data" to "explainable delivery intelligence" that larger tools do not offer in one place at a mid-market price.
 
 ---
 
-## 1. Where NabdOps is today
+## 1. Where Signeva is today
 
 Already implemented (see `docs/roadmap.md` and `docs/completion-pass.md`):
 
@@ -51,7 +51,7 @@ Shared gaps we can exploit:
 
 ## 3. Product thesis for the next phase
 
-NabdOps should become the **explainable delivery intelligence layer**: it reads from Jira, Azure DevOps and other systems, computes delivery health and capacity risk with visible drivers, drafts executive updates that cite source records, and proposes governed actions that humans approve.
+Signeva should become the **explainable delivery intelligence layer**: it reads from Jira, Azure DevOps and other systems, computes delivery health and capacity risk with visible drivers, drafts executive updates that cite source records, and proposes governed actions that humans approve.
 
 Three rules:
 
@@ -141,7 +141,7 @@ Three rules:
     - Replace manual tokens with OAuth flows.
 
 18. **Field mapping.**
-    - Map provider fields to NabdOps fields (status, priority, assignee).
+    - Map provider fields to Signeva fields (status, priority, assignee).
 
 19. **More providers.**
     - Linear, GitHub Issues, GitLab, Trello (prioritize by demand).

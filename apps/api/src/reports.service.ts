@@ -143,7 +143,7 @@ export class ReportsService implements OnModuleInit, OnModuleDestroy {
       for (const r of this.buildRisks(health, capacity)) rows.push([r.severity, r.type, r.title, r.detail]);
     }
     const stamp = new Date().toISOString().slice(0, 10);
-    return { filename: `nabdops-${type}-${stamp}.csv`, mimeType: 'text/csv; charset=utf-8', content: this.csv(rows) };
+    return { filename: `signeva-${type}-${stamp}.csv`, mimeType: 'text/csv; charset=utf-8', content: this.csv(rows) };
   }
 
   private snapshotType(value?: string) {
@@ -249,9 +249,9 @@ export class ReportsService implements OnModuleInit, OnModuleDestroy {
         exec.dataFreshness?.staleCount ? `Stale sources (${exec.dataFreshness.thresholdHours}h): ${exec.dataFreshness.staleSources.join(', ')}` : `Data fresh within ${exec.dataFreshness?.thresholdHours ?? 24}h`
       ],
       blocks: this.snapshotBlocks(type, exec),
-      footer: 'NabdOps delivery intelligence. Every chart comes from the same live data as the app.'
+      footer: 'Signeva delivery intelligence. Every chart comes from the same live data as the app.'
     });
-    const fileName = `nabdops-${type.toLowerCase().replace('_', '-')}-snapshot-${generatedAt.toISOString().slice(0, 10)}.pdf`;
+    const fileName = `signeva-${type.toLowerCase().replace('_', '-')}-snapshot-${generatedAt.toISOString().slice(0, 10)}.pdf`;
     const row = await this.db.reportSnapshot.create({ data: { organizationId: orgId, reportType: type, fileName, byteSize: pdf.length, content: pdf, createdById: user.id } });
     await this.audit(orgId, user.id, 'report.snapshot.created', 'report_snapshot', row.id, { reportType: type, byteSize: pdf.length });
     return { id: row.id, reportType: type, fileName, byteSize: pdf.length, createdAt: row.createdAt };
@@ -348,7 +348,7 @@ export class ReportsService implements OnModuleInit, OnModuleDestroy {
         '',
         `CSV report "${file.filename}" is attached.`
       ].join('\n');
-      const delivery = await this.email.sendReport({ to: schedule.recipients, subject: `[NabdOps] ${schedule.name}`, text, filename: file.filename, csv: file.content });
+      const delivery = await this.email.sendReport({ to: schedule.recipients, subject: `[Signeva] ${schedule.name}`, text, filename: file.filename, csv: file.content });
       const completed = await this.db.reportScheduleRun.update({ where: { id: run.id }, data: { status: 'SUCCEEDED', completedAt: new Date(), rowCount, fileName: file.filename, deliveryStatus: delivery.sent ? 'SENT' : 'SKIPPED', deliveryDetail: delivery.sent ? 'Email sent' : (delivery.reason || 'Email not configured') } });
       await this.audit(schedule.organizationId, actorId, 'report.schedule.run', 'report_schedule', schedule.id, { runId: run.id, deliveryStatus: completed.deliveryStatus, rows: rowCount });
       return completed;

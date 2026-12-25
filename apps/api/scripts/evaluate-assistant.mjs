@@ -1,5 +1,5 @@
 // Golden-question regression check for the permission-aware assistant.
-// Usage: API_URL=http://localhost:3001 API_EMAIL=owner@acme.demo API_PASSWORD=Password123! pnpm --filter @nabops/api eval:assistant
+// Usage: API_URL=http://localhost:3001 API_EMAIL=owner@acme.demo API_PASSWORD=Password123! pnpm --filter @signeva/api eval:assistant
 const base = (process.env.API_URL || `http://localhost:${process.env.API_PORT || 3001}`).replace(/\/$/, '');
 const email = process.env.API_EMAIL || 'owner@acme.demo';
 const password = process.env.API_PASSWORD || 'Password123!';

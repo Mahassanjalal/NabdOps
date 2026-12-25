@@ -4,7 +4,7 @@ import { ActivatedRoute } from '@angular/router';
 import { ReportsService } from '../../core/services/reports.service';
 
 @Component({
-  selector: 'nabops-shared-report',
+  selector: 'signeva-shared-report',
   standalone: true,
   imports: [CommonModule],
   template: `
@@ -14,7 +14,7 @@ import { ReportsService } from '../../core/services/reports.service';
           <div class="flex items-center gap-3">
             <div class="grid h-10 w-10 place-items-center rounded-xl bg-gradient-to-br from-[color:var(--color-primary)] to-indigo-400 text-lg font-black text-white shadow-lg">N</div>
             <div>
-              <div class="text-lg font-bold tracking-tight">NabdOps</div>
+              <div class="text-lg font-bold tracking-tight">Signeva</div>
               <div class="text-[11px] text-[color:var(--color-muted-foreground)]">Read-only stakeholder report</div>
             </div>
           </div>
@@ -56,7 +56,7 @@ import { ReportsService } from '../../core/services/reports.service';
           <section class="rounded-2xl border bg-[color:var(--color-card)]"><div class="border-b p-5"><h2 class="font-semibold">Risks and attention items</h2><p class="mt-1 text-xs text-[color:var(--color-muted-foreground)]">Signals that need a decision.</p></div>
             <div class="divide-y"><article *ngFor="let r of d.risks" class="flex items-start justify-between gap-3 p-4"><div><div class="text-sm font-semibold">{{r.title}}</div><p class="mt-1 text-xs text-[color:var(--color-muted-foreground)]">{{r.detail}}</p></div><span class="shrink-0 rounded-full px-2 py-1 text-xs font-semibold" [ngClass]="severityClass(r.severity)">{{r.severity}}</span></article><div *ngIf="!d.risks.length" class="p-8 text-center text-sm text-[color:var(--color-muted-foreground)]">No risks detected.</div></div>
           </section>
-          <p class="pb-6 text-center text-xs text-[color:var(--color-muted-foreground)]">Shared from NabdOps. Data is read-only and may change when connected sources sync.</p>
+          <p class="pb-6 text-center text-xs text-[color:var(--color-muted-foreground)]">Shared from Signeva. Data is read-only and may change when connected sources sync.</p>
         </ng-container>
       </main>
     </div>

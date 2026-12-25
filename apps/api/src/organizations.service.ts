@@ -189,7 +189,7 @@ export class OrganizationsService {
       const lines: any[][] = [['Created at', 'Actor email', 'Actor name', 'Action', 'Resource', 'Resource ID', 'Metadata']];
       for (const r of rows) lines.push([r.createdAt, r.actor?.email || '', r.actor?.displayName || '', r.action, r.resource, r.resourceId || '', r.metadata]);
       const stamp = new Date().toISOString().slice(0, 10);
-      return { filename: `nabdops-audit-${stamp}.csv`, mimeType: 'text/csv; charset=utf-8', content: lines.map(line => line.map(cell).join(',')).join('\r\n') };
+      return { filename: `signeva-audit-${stamp}.csv`, mimeType: 'text/csv; charset=utf-8', content: lines.map(line => line.map(cell).join(',')).join('\r\n') };
     }
     return { count: rows.length, events: rows };
   }

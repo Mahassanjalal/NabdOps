@@ -82,7 +82,7 @@
 
 ### 14. Evaluation suite
 - `POST assistant/evaluate` runs eight golden questions against live workspace data and checks intent, citation presence, known citation IDs and expected evidence kinds.
-- `pnpm --filter @nabops/api eval:assistant` runs the same check against a running API and exits non-zero on failure.
+- `pnpm --filter @signeva/api eval:assistant` runs the same check against a running API and exits non-zero on failure.
 
 ## Verification
 

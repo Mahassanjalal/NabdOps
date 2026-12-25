@@ -15,7 +15,7 @@ export class HealthController {
     }
     return {
       status: database === 'up' ? 'ok' : 'degraded',
-      service: 'nabops-api',
+      service: 'signeva-api',
       database,
       timestamp: new Date().toISOString(),
     };

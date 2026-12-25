@@ -1,6 +1,6 @@
 # Deployment profiles
 
-NabdOps uses environment variables for deployment configuration. Pick one profile below, then set its values in the API host. Apply database migrations with `pnpm --filter @nabops/api prisma:migrate:deploy` before starting a new release.
+Signeva uses environment variables for deployment configuration. Pick one profile below, then set its values in the API host. Apply database migrations with `pnpm --filter @signeva/api prisma:migrate:deploy` before starting a new release.
 
 ## Development
 - `NODE_ENV=development`
@@ -10,7 +10,7 @@ NabdOps uses environment variables for deployment configuration. Pick one profil
 - `API_PUBLIC_URL=http://localhost:3000`
 - `APP_PUBLIC_URL=http://localhost:4200`
 - `AI_API_KEY` is optional. Without it the assistant uses the local grounded engine.
-- Run `pnpm --filter @nabops/api prisma:migrate` for development migrations.
+- Run `pnpm --filter @signeva/api prisma:migrate` for development migrations.
 
 ## Staging
 - `NODE_ENV=production` with staging secrets and a staging database.

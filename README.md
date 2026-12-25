@@ -1,6 +1,6 @@
-# NabdOps
+# Signeva
 
-**Delivery intelligence for engineering organizations.** NabdOps sits above the systems your teams already use and turns delivery activity into a clear picture of portfolio health, blockers, and capacity. It is designed to complement Jira, Azure DevOps, and people systems—not replace them.
+**Delivery intelligence for engineering organizations.** Signeva sits above the systems your teams already use and turns delivery activity into a clear picture of portfolio health, blockers, and capacity. It is designed to complement Jira, Azure DevOps, and people systems—not replace them.
 
 ## Product experience
 
@@ -76,9 +76,9 @@ The `screenshots/` folder contains captures of the running application.
 1. Use Node.js 22+ and pnpm 10+.
 2. Copy `.env.example` to `.env`, set strong JWT secrets, configure PostgreSQL, and set `INTEGRATION_ENCRYPTION_KEY` to a 64-character hex key (generate using `openssl rand -hex 32`).
 3. Run `pnpm install`.
-4. Generate Prisma Client: `pnpm --filter @nabops/api prisma:generate`.
-5. Apply the local migration: `pnpm --filter @nabops/api prisma:migrate`.
-6. Seed demo data (optional): `pnpm --filter @nabops/api prisma:seed`.
+4. Generate Prisma Client: `pnpm --filter @signeva/api prisma:generate`.
+5. Apply the local migration: `pnpm --filter @signeva/api prisma:migrate`.
+6. Seed demo data (optional): `pnpm --filter @signeva/api prisma:seed`.
 7. Start both apps: `pnpm dev`.
 
 The API is served under `/api`; health check: `/api/health`.
